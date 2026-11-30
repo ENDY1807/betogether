@@ -1,0 +1,22 @@
+{
+  "name": "betogether",
+  "version": "2.0.0",
+  "description": "BeTogether - 60 Remote Multiplayer Mini-Games for Couples (React + WebSocket)",
+  "main": "server.js",
+  "scripts": {
+    "dev": "node dev.js",
+    "build": "vite build",
+    "server": "node server.js",
+    "start": "npm run build && node server.js"
+  },
+  "dependencies": {
+    "express": "^4.21.2",
+    "react": "^19.0.0",
+    "react-dom": "^19.0.0",
+    "ws": "^8.18.1"
+  },
+  "devDependencies": {
+    "@vitejs/plugin-react": "^4.3.4",
+    "vite": "^6.2.0"
+  }
+}
