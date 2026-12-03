@@ -3,33 +3,78 @@ import BeIcon from '../components/BeIcon';
 import { DiceFace } from '../components/TabletopVisuals';
 import { useGameBridge, GameHeader } from './gameHelpers';
 
+function segmentsIntersect(a, b, c, d) {
+  const ccw = (p1, p2, p3) => (p3.y - p1.y) * (p2.x - p1.x) > (p2.y - p1.y) * (p3.x - p1.x);
+  return ccw(a, c, d) !== ccw(b, c, d) && ccw(a, b, c) !== ccw(a, b, d);
+}
+
+function pointSegDist(p, a, b) {
+  const dx = b.x - a.x, dy = b.y - a.y;
+  const len2 = dx * dx + dy * dy;
+  if (len2 === 0) return Math.hypot(p.x - a.x, p.y - a.y);
+  const t = Math.max(0, Math.min(1, ((p.x - a.x) * dx + (p.y - a.y) * dy) / len2));
+  return Math.hypot(p.x - (a.x + t * dx), p.y - (a.y + t * dy));
+}
+
+function tileRowCol(n) {
+  const idx = n - 1;
+  const rFromBottom = Math.floor(idx / 10);
+  const c = rFromBottom % 2 === 0 ? (idx % 10) : (9 - (idx % 10));
+  return { r: rFromBottom, c };
+}
+
 function generateRandomBoard() {
   const used = new Set([1, 100]);
+  const segments = [];
   const ladders = {};
   const snakes = {};
 
-  // Generate 7 random ladders (always going UP at least 11 tiles)
-  let guard = 0;
-  while (Object.keys(ladders).length < 7 && guard < 400) {
-    guard++;
-    const from = Math.floor(Math.random() * 72) + 3; // 3..74
-    const to = from + Math.floor(Math.random() * 24) + 11;
-    if (to >= 99 || used.has(from) || used.has(to)) continue;
+  const canPlace = (from, to) => {
+    if (used.has(from) || used.has(to)) return false;
+    const rc1 = tileRowCol(from), rc2 = tileRowCol(to);
+    const rowDiff = Math.abs(rc2.r - rc1.r);
+    const colDiff = Math.abs(rc2.c - rc1.c);
+    // Keep ladders/snakes steep & compact so they never sprawl across the board
+    if (rowDiff < 2 || rowDiff > 3 || colDiff > 2) return false;
+
+    const a = tileCenter(from), b = tileCenter(to);
+    const mid = { x: (a.x + b.x) / 2, y: (a.y + b.y) / 2 };
+    for (const seg of segments) {
+      if (segmentsIntersect(a, b, seg.a, seg.b)) return false;
+      if (pointSegDist(a, seg.a, seg.b) < 11 || pointSegDist(b, seg.a, seg.b) < 11 || pointSegDist(mid, seg.a, seg.b) < 11) {
+        return false;
+      }
+    }
+    return true;
+  };
+
+  const addItem = (map, from, to) => {
+    map[from] = to;
     used.add(from);
     used.add(to);
-    ladders[from] = to;
+    segments.push({ a: tileCenter(from), b: tileCenter(to) });
+  };
+
+  // Generate 6 clean, non-crossing ladders
+  let guard = 0;
+  while (Object.keys(ladders).length < 6 && guard < 1200) {
+    guard++;
+    const from = Math.floor(Math.random() * 68) + 3; // 3..70
+    const to = from + Math.floor(Math.random() * 24) + 16;
+    if (to <= 98 && from < to && canPlace(from, to)) {
+      addItem(ladders, from, to);
+    }
   }
 
-  // Generate 8 random snakes (always going DOWN at least 11 tiles)
+  // Generate 6 clean, non-crossing snakes
   guard = 0;
-  while (Object.keys(snakes).length < 8 && guard < 400) {
+  while (Object.keys(snakes).length < 6 && guard < 1200) {
     guard++;
-    const from = Math.floor(Math.random() * 76) + 23; // 23..98
-    const to = from - (Math.floor(Math.random() * 26) + 11);
-    if (to <= 2 || used.has(from) || used.has(to)) continue;
-    used.add(from);
-    used.add(to);
-    snakes[from] = to;
+    const from = Math.floor(Math.random() * 68) + 28; // 28..95
+    const to = from - (Math.floor(Math.random() * 24) + 16);
+    if (to >= 4 && from > to && canPlace(from, to)) {
+      addItem(snakes, from, to);
+    }
   }
 
   return { ladders, snakes };
