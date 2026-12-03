@@ -2,12 +2,14 @@ import React, { useState } from 'react';
 import BeIcon from '../components/BeIcon';
 import { TOD_BANK, TOD_TOTAL_COUNT } from '../data/truthOrDareBank';
 import { useGameBridge } from './gameHelpers';
+import { playSound } from '../utils/soundEffects';
 
 // 41. TRUTH OR DARE (1,000+ Prompts Bank)
 export const initTruthOrDare = () => ({ level: 'santai', mode: null, prompt: '', used: [], turn: 'host', round: 1 });
 export function TruthOrDareGame() {
   const { gs, isMyTurn, getPlayerName, commit, awardPoint } = useGameBridge(initTruthOrDare);
   const pickPrompt = (mode) => {
+    playSound('card');
     const pool = TOD_BANK[gs.level][mode];
     const usedSet = new Set(gs.used || []);
     const avail = pool.filter((p) => !usedSet.has(p));
@@ -32,7 +34,7 @@ export function TruthOrDareGame() {
             <button type="button" className="btn btn-secondary" disabled={!isMyTurn} onClick={() => pickPrompt('dare')}>Pilih DARE (Tantangan)</button>
           </div>
         ) : (
-          <div className="parlor-card" style={{ maxWidth: 500, width: '100%', textAlign: 'center' }}>
+          <div key={gs.prompt} className="parlor-card anim-card-play" style={{ maxWidth: 500, width: '100%', textAlign: 'center' }}>
             <span className={`role-tag ${gs.mode === 'truth' ? 'guest-tag' : 'host-tag'}`}>{gs.mode.toUpperCase()} ({gs.level})</span>
             <h3 style={{ margin: '14px 0' }}>{gs.prompt}</h3>
             <div style={{ display: 'flex', gap: 10, justifyContent: 'center' }}>

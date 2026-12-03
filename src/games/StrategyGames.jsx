@@ -1,12 +1,14 @@
 import React, { useState } from 'react';
 import { StoneIcon, RpsIcon, ShipIcon } from '../components/TabletopVisuals';
 import { useGameBridge, GameHeader } from './gameHelpers';
+import { playSound } from '../utils/soundEffects';
 
 // 11. TIC-TAC-TOE
 export const initTicTacToe = () => ({ board: Array(9).fill(null), turn: 'host', winner: null });
 export function TicTacToeGame() {
   const { gs, isMyTurn, getPlayerName, commit, awardPoint } = useGameBridge(initTicTacToe);
   const play = (i) => {
+    playSound('piece');
     const next = { ...gs, board: gs.board.slice() };
     next.board[i] = next.turn;
     const lines = [[0,1,2],[3,4,5],[6,7,8],[0,3,6],[1,4,7],[2,5,8],[0,4,8],[2,4,6]];
@@ -49,6 +51,7 @@ export const initConnect4 = () => ({ grid: Array.from({ length: 6 }, () => Array
 export function Connect4Game() {
   const { gs, isMyTurn, getPlayerName, commit, awardPoint } = useGameBridge(initConnect4);
   const drop = (c) => {
+    playSound('piece');
     const next = JSON.parse(JSON.stringify(gs));
     let placedR = -1;
     for (let r = 5; r >= 0; r--) if (!next.grid[r][c]) { next.grid[r][c] = next.turn; placedR = r; break; }
@@ -73,7 +76,7 @@ export function Connect4Game() {
           {[0,1,2,3,4,5,6].map((c) => <button key={c} type="button" className="btn btn-outline" style={{ minHeight: 40, padding: 4 }} disabled={!isMyTurn || !!gs.winner || !!gs.grid[0][c]} onClick={() => drop(c)}>↓</button>)}
         </div>
         <div className="g-board-grid" style={{ gridTemplateColumns: 'repeat(7,clamp(34px,9.5vw,48px))' }}>
-          {gs.grid.map((row, r) => row.map((cell, c) => <div key={`${r}-${c}`} className={cell ? 'anim-drop' : ''} style={{ aspectRatio: '1', borderRadius: '50%', background: cell === 'host' ? 'var(--primary)' : cell === 'guest' ? 'var(--secondary)' : 'var(--surface)', border: '1px solid var(--border)' }} />))}
+          {gs.grid.map((row, r) => row.map((cell, c) => <div key={`${r}-${c}-${cell || 'e'}`} className={cell ? 'anim-connect-drop' : ''} style={{ aspectRatio: '1', borderRadius: '50%', background: cell === 'host' ? 'var(--primary)' : cell === 'guest' ? 'var(--secondary)' : 'var(--surface)', border: '1px solid var(--border)' }} />))}
         </div>
       </div>
     </>
@@ -104,6 +107,7 @@ export function ReversiGame() {
   const play = (r, c) => {
     const flips = reversiFlips(gs.board, r, c, gs.turn);
     if (!flips.length) return;
+    playSound('flip');
     const next = JSON.parse(JSON.stringify(gs));
     next.board[r][c] = next.turn;
     flips.forEach(([fr, fc]) => { next.board[fr][fc] = next.turn; });
@@ -127,7 +131,7 @@ export function ReversiGame() {
             const valid = isMyTurn && !gs.winner && reversiFlips(gs.board, r, c, gs.turn).length > 0;
             return (
               <button key={`${r}-${c}`} type="button" className="g-cell-btn" style={{ minWidth: 32, minHeight: 32, aspectRatio: '1', background: valid ? 'rgba(217,130,43,0.2)' : 'var(--surface)' }} disabled={!valid} onClick={() => play(r, c)}>
-                {v && <span style={{ width: 24, height: 24, borderRadius: '50%', background: v === 'host' ? 'var(--primary)' : 'var(--secondary)', display: 'inline-block' }} />}
+                {v && <span key={`${r}-${c}-${v}`} className="anim-tile-flip" style={{ width: 24, height: 24, borderRadius: '50%', background: v === 'host' ? 'var(--primary)' : 'var(--secondary)', display: 'inline-block' }} />}
               </button>
             );
           }))}
@@ -189,6 +193,7 @@ export function BattleshipGame() {
                   const next = JSON.parse(JSON.stringify(gs));
                   next.shots[activeRole].push(i);
                   const isHit = oppShips.includes(i);
+                  playSound(isHit ? 'capture' : 'click');
                   if (next.shots[activeRole].filter((s) => oppShips.includes(s)).length >= 5) { next.winner = activeRole; awardPoint(activeRole, 1); }
                   else if (!isHit) next.turn = oppR;
                   commit(next);

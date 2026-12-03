@@ -1,6 +1,7 @@
 import React, { useState, useRef, useEffect } from 'react';
 import BeIcon from '../components/BeIcon';
 import { useGameBridge, GameHeader } from './gameHelpers';
+import { playSound } from '../utils/soundEffects';
 
 // 51. ADU REFLEKS KILAT
 export const initReactionDuel = () => ({ times: { host: null, guest: null }, turn: 'host', winner: null });
@@ -18,12 +19,15 @@ export function ReactionDuelGame() {
       setPhase('wait');
       timerRef.current = setTimeout(() => {
         goAtRef.current = performance.now();
+        playSound('ping');
         setPhase('go');
       }, 1500 + Math.random() * 2500);
     } else if (phase === 'wait') {
       clearTimeout(timerRef.current);
+      playSound('error');
       setPhase('early');
     } else if (phase === 'go') {
+      playSound('click');
       const ms = Math.round(performance.now() - goAtRef.current);
       setPhase('idle');
       const next = JSON.parse(JSON.stringify(gs));
@@ -63,11 +67,13 @@ export function MemoryMatchGame() {
   const { gs, isMyTurn, getPlayerName, commit, awardPoint } = useGameBridge(initMemoryMatch);
   const flip = (i) => {
     if (gs.flipped.length >= 2) return;
+    playSound('flip');
     const next = JSON.parse(JSON.stringify(gs));
     next.flipped.push(i);
     if (next.flipped.length === 2) {
       const [a, c] = next.flipped;
       if (next.deck[a] === next.deck[c]) {
+        playSound('ping');
         next.matched.push(a, c);
         next.scores[next.turn]++;
         next.flipped = [];
@@ -91,7 +97,7 @@ export function MemoryMatchGame() {
         <div className="g-board-grid" style={{ gridTemplateColumns: 'repeat(4,68px)' }}>
           {gs.deck.map((ic, i) => {
             const open = gs.matched.includes(i) || gs.flipped.includes(i);
-            return <button key={i} type="button" className="g-cell-btn" style={{ height: 68, background: gs.matched.includes(i) ? 'rgba(46,107,78,0.2)' : 'var(--surface)' }} disabled={open || !isMyTurn || !!gs.winner} onClick={() => flip(i)}>{open ? <BeIcon name={ic} size={22} /> : '?'}</button>;
+            return <button key={i} type="button" className={`g-cell-btn ${open ? 'anim-tile-flip' : ''}`} style={{ height: 68, background: gs.matched.includes(i) ? 'rgba(46,107,78,0.2)' : 'var(--surface)' }} disabled={open || !isMyTurn || !!gs.winner} onClick={() => flip(i)}>{open ? <BeIcon name={ic} size={22} /> : '?'}</button>;
           })}
         </div>
       </div>
@@ -123,11 +129,11 @@ export function MinesweeperGame() {
         <div className="g-board-grid" style={{ gridTemplateColumns: 'repeat(7,42px)', gap: 4 }}>
           {Array.from({ length: 49 }, (_, i) => {
             const isOpen = gs.opened.includes(i), showMine = !!gs.winner && gs.mines.includes(i);
-            return <button key={i} type="button" className="g-cell-btn" style={{ minWidth: 42, minHeight: 42, background: showMine ? 'var(--primary)' : isOpen ? 'var(--surface-subtle)' : 'var(--surface)', color: showMine ? '#fff' : 'inherit' }} disabled={isOpen || !isMyTurn || !!gs.winner} onClick={() => {
+            return <button key={i} type="button" className={`g-cell-btn ${isOpen || showMine ? 'anim-tile-flip' : ''}`} style={{ minWidth: 42, minHeight: 42, background: showMine ? 'var(--primary)' : isOpen ? 'var(--surface-subtle)' : 'var(--surface)', color: showMine ? '#fff' : 'inherit' }} disabled={isOpen || !isMyTurn || !!gs.winner} onClick={() => {
               const next = { ...gs, opened: [...gs.opened, i] };
-              if (next.mines.includes(i)) { next.winner = next.turn === 'host' ? 'guest' : 'host'; awardPoint(next.winner, 1); }
+              if (next.mines.includes(i)) { playSound('capture'); next.winner = next.turn === 'host' ? 'guest' : 'host'; awardPoint(next.winner, 1); }
               else if (next.opened.length >= 49 - next.mines.length) { next.winner = next.turn; awardPoint(next.winner, 1); }
-              else next.turn = next.turn === 'host' ? 'guest' : 'host';
+              else { playSound('flip'); next.turn = next.turn === 'host' ? 'guest' : 'host'; }
               commit(next);
             }}>{showMine ? <BeIcon name="bomb" size={16} /> : isOpen ? (adj(i) || '') : ''}</button>;
           })}
@@ -298,6 +304,7 @@ export function SimonSaysGame() {
   const playSeq = () => {
     gs.seq.forEach((pad, step) => {
       setTimeout(() => {
+        playSound('tick');
         setLit(pad);
         setTimeout(() => setLit(null), 350);
       }, step * 550);
@@ -315,9 +322,11 @@ export function SimonSaysGame() {
               <button key={i} type="button" className="btn" disabled={!isMyTurn || !!gs.winner} aria-label={names[i]} style={{ width: 'clamp(96px,26vw,124px)', height: 'clamp(96px,26vw,124px)', borderRadius: radii[i], background: c, color: '#fff', filter: lit === i ? 'brightness(1.4)' : 'brightness(0.9)', transform: lit === i ? 'scale(1.05)' : undefined }} onClick={() => {
                 const next = JSON.parse(JSON.stringify(gs));
                 if (i !== next.seq[next.inputIdx]) {
+                  playSound('error');
                   next.winner = next.turn === 'host' ? 'guest' : 'host';
                   awardPoint(next.winner, 1);
                 } else {
+                  playSound('ping');
                   next.inputIdx++;
                   if (next.inputIdx >= next.seq.length) {
                     next.inputIdx = 0;
@@ -374,6 +383,7 @@ export function WhackTargetGame() {
           {Array.from({ length: 9 }, (_, i) => (
             <button key={i} type="button" className="g-cell-btn" style={{ height: 76, background: running && i === activeCell ? 'var(--accent)' : 'var(--surface)' }} onClick={() => {
               if (!running || i !== activeCell) return;
+              playSound('capture');
               hitsRef.current++;
               setHits(hitsRef.current);
               setActiveCell(Math.floor(Math.random() * 9));
@@ -392,11 +402,12 @@ export const initHighLowDice = () => ({ current: 7, round: 1, scores: { host: 0,
 export function HighLowDiceGame() {
   const { gs, isMyTurn, getPlayerName, commit, awardPoint } = useGameBridge(initHighLowDice);
   const guess = (pick) => {
+    playSound('dice');
     const nxt = (Math.floor(Math.random() * 6) + 1) + (Math.floor(Math.random() * 6) + 1);
     const ok = (pick === 'high' && nxt > gs.current) || (pick === 'low' && nxt < gs.current);
     const next = JSON.parse(JSON.stringify(gs));
-    if (ok) { next.scores[next.turn]++; awardPoint(next.turn, 1); next.note = `Dadu keluar ${nxt}. BENAR!`; }
-    else next.note = `Dadu keluar ${nxt}. Meleset.`;
+    if (ok) { playSound('ping'); next.scores[next.turn]++; awardPoint(next.turn, 1); next.note = `Dadu keluar ${nxt}. BENAR!`; }
+    else { playSound('error'); next.note = `Dadu keluar ${nxt}. Meleset.`; }
     next.current = nxt;
     if (next.round >= 6) next.winner = next.scores.host > next.scores.guest ? 'host' : next.scores.guest > next.scores.host ? 'guest' : 'draw';
     else { next.round++; next.turn = next.turn === 'host' ? 'guest' : 'host'; }
@@ -406,7 +417,7 @@ export function HighLowDiceGame() {
     <>
       <div className="g-header-bar"><span className={`g-status-pill ${gs.winner ? 'winner' : isMyTurn ? 'my-turn' : ''}`}>{gs.winner ? `Pemenang: ${getPlayerName(gs.winner)}` : `Giliran ${getPlayerName(gs.turn)} (Ronde ${gs.round}/6)`}</span><span>{getPlayerName('host')}: {gs.scores.host} | {getPlayerName('guest')}: {gs.scores.guest}</span></div>
       <div className="g-center">
-        <div className="parlor-card" style={{ textAlign: 'center', minWidth: 180 }}><span className="muted-note">Total 2 Dadu Saat Ini</span><h2 style={{ fontFamily: 'var(--font-mono)', fontSize: '2.5rem', margin: '6px 0' }}>{gs.current}</h2></div>
+        <div key={`${gs.round}-${gs.current}`} className="parlor-card anim-pop" style={{ textAlign: 'center', minWidth: 180 }}><span className="muted-note">Total 2 Dadu Saat Ini</span><h2 style={{ fontFamily: 'var(--font-mono)', fontSize: '2.5rem', margin: '6px 0' }}>{gs.current}</h2></div>
         <p className="muted-note">{gs.note}</p>
         {!gs.winner && isMyTurn && (
           <div style={{ display: 'flex', gap: 12 }}>

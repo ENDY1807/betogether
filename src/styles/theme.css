@@ -526,6 +526,66 @@ button:disabled, input:disabled, select:disabled { cursor: not-allowed; opacity:
 .anim-pop { animation: popIn 0.22s cubic-bezier(0.2, 0.9, 0.3, 1); }
 .anim-drop { animation: dropIn 0.24s cubic-bezier(0.2, 0.9, 0.3, 1); }
 
+@keyframes slideFromDelta {
+  0% {
+    transform: translate(calc(var(--dx, 0) * 100%), calc(var(--dy, 0) * 100%)) scale(1.14);
+    z-index: 10;
+  }
+  75% {
+    transform: translate(0, 0) scale(1.06);
+  }
+  100% {
+    transform: translate(0, 0) scale(1);
+    z-index: 1;
+  }
+}
+
+@keyframes cardToss {
+  0% {
+    transform: translateY(34px) scale(0.8) rotate(-8deg);
+    opacity: 0.25;
+  }
+  65% {
+    transform: translateY(-4px) scale(1.04) rotate(2deg);
+    opacity: 1;
+  }
+  100% {
+    transform: translateY(0) scale(1) rotate(0deg);
+    opacity: 1;
+  }
+}
+
+@keyframes tileFlip {
+  0% { transform: perspective(400px) rotateY(90deg) scale(0.92); opacity: 0.5; }
+  100% { transform: perspective(400px) rotateY(0deg) scale(1); opacity: 1; }
+}
+
+@keyframes connectDrop {
+  0% { transform: translateY(-260%) scale(0.95); opacity: 0.6; }
+  75% { transform: translateY(6%) scale(1.03); opacity: 1; }
+  100% { transform: translateY(0) scale(1); opacity: 1; }
+}
+
+@keyframes winCelebration {
+  0% { transform: scale(0.82); opacity: 0.4; }
+  50% { transform: scale(1.08); }
+  100% { transform: scale(1); opacity: 1; }
+}
+
+@keyframes shakeWrong {
+  0%, 100% { transform: translateX(0); }
+  25% { transform: translateX(-6px); }
+  50% { transform: translateX(6px); }
+  75% { transform: translateX(-4px); }
+}
+
+.anim-piece-move { animation: slideFromDelta 0.34s cubic-bezier(0.22, 1, 0.36, 1) both; position: relative; }
+.anim-card-play { animation: cardToss 0.32s cubic-bezier(0.22, 1, 0.36, 1) both; }
+.anim-tile-flip { animation: tileFlip 0.28s cubic-bezier(0.22, 1, 0.36, 1) both; }
+.anim-connect-drop { animation: connectDrop 0.36s cubic-bezier(0.22, 1, 0.36, 1) both; }
+.anim-win { animation: winCelebration 0.45s cubic-bezier(0.22, 1, 0.36, 1) both; }
+.anim-shake { animation: shakeWrong 0.28s ease-in-out both; }
+
 /* Authentic UNO Table Layout (matching reference screenshot) */
 .uno-table {
   width: 100%;

@@ -3,6 +3,7 @@ import BeIcon from '../components/BeIcon';
 import ChessPiece from '../components/ChessPiece';
 import { UnoCard, UnoCardBack, DiceFace, SuitCard, DominoTile, ShellIcon } from '../components/TabletopVisuals';
 import { shuffle, useGameBridge, GameHeader } from './gameHelpers';
+import { playSound } from '../utils/soundEffects';
 
 // 1. UNO KARTU (Reference-matched Tabletop Layout)
 function buildUnoDeck() {
@@ -58,6 +59,7 @@ export function UnoGame() {
   };
 
   const playCard = (idx) => {
+    playSound('card');
     const next = clone();
     const card = next.hands[activeRole].splice(idx, 1)[0];
     next.discard.push(card);
@@ -110,6 +112,7 @@ export function UnoGame() {
             label={`Ambil kartu dari dek (sisa ${gs.deck.length})`}
             disabled={!isMyTurn || !!gs.winner || !!gs.pendingWild}
             onClick={() => {
+              playSound('card');
               const next = clone();
               drawCards(next, activeRole, 1);
               next.note = `${getPlayerName(activeRole)} mengambil 1 kartu.`;
@@ -117,7 +120,12 @@ export function UnoGame() {
               commit(next);
             }}
           />
-          <UnoCard color={top.color === 'wild' ? gs.activeColor : top.color} val={top.val} className="anim-pop" />
+          <UnoCard
+            key={`top-${gs.discard.length}-${top.color}-${top.val}`}
+            color={top.color === 'wild' ? gs.activeColor : top.color}
+            val={top.val}
+            className="anim-card-play"
+          />
           <div style={{ display: 'flex', flexDirection: 'column', alignItems: 'center', gap: 8 }}>
             <div className="uno-color-diamond" style={{ background: colorHex[gs.activeColor] || '#E11D48' }} title={`Warna aktif: ${colorNames[gs.activeColor]}`} />
             <span style={{ fontSize: '0.75rem', fontWeight: 700 }}>{colorNames[gs.activeColor]}</span>
@@ -127,6 +135,7 @@ export function UnoGame() {
               style={{ minHeight: 38, padding: '6px 14px', fontSize: '0.82rem' }}
               disabled={!!gs.winner || myHand.length > 2 || gs.unoCalled[activeRole]}
               onClick={() => {
+                playSound('ping');
                 const next = clone();
                 next.unoCalled[activeRole] = true;
                 next.note = `${getPlayerName(activeRole)} berteriak UNO!`;
@@ -149,6 +158,7 @@ export function UnoGame() {
                   className="btn btn-outline"
                   style={{ borderColor: colorHex[c] }}
                   onClick={() => {
+                    playSound('click');
                     const next = clone();
                     next.activeColor = c;
                     if (next.pendingWild === '+4') {
@@ -174,9 +184,10 @@ export function UnoGame() {
           <div className="uno-hand-fan">
             {myHand.map((c, idx) => (
               <UnoCard
-                key={idx}
+                key={`${c.color}-${c.val}-${idx}`}
                 color={c.color}
                 val={c.val}
+                className="anim-pop"
                 disabled={!isMyTurn || !!gs.winner || !!gs.pendingWild || !canPlay(c)}
                 onClick={() => playCard(idx)}
               />
@@ -201,7 +212,7 @@ export function initChess() {
     b[6][c] = { t: 'P', s: 'host' };
     b[7][c] = { t: back[c], s: 'host' };
   }
-  return { board: b, turn: 'host', lastMove: null, captured: { host: [], guest: [] }, inCheck: false, winner: null, note: 'Host = Putih (bawah), Partner = Hitam (atas).' };
+  return { board: b, turn: 'host', lastMove: null, moveSeq: 0, captured: { host: [], guest: [] }, inCheck: false, winner: null, note: 'Host = Putih (bawah), Partner = Hitam (atas).' };
 }
 
 function getChessMoves(board, r, c) {
@@ -288,7 +299,13 @@ export function ChessGame() {
       }
       next.board[r][c] = piece;
       next.board[sr][sc] = null;
+      if ((piece.s === 'host' && r === 0) || (piece.s === 'guest' && r === 7)) piece.k = true;
       next.lastMove = [[sr, sc], [r, c]];
+      next.moveSeq = (gs.moveSeq || 0) + 1;
+      playSound(leg.cap ? 'capture' : 'piece');
+      next.lastMove = [[sr, sc], [r, c]];
+      next.moveSeq = (gs.moveSeq || 0) + 1;
+      playSound(target ? 'capture' : 'piece');
       if (piece.t === 'P' && (r === 0 || r === 7)) piece.t = 'Q';
       setSelected(null);
 
@@ -339,7 +356,10 @@ export function ChessGame() {
               leg && !cell ? 'legal' : '',
               leg && cell ? 'legal-cap' : ''
             ].filter(Boolean).join(' ');
-            return (
+    const isDest = gs.lastMove && gs.lastMove[1][0] === r && gs.lastMove[1][1] === c;
+    const dx = isDest ? gs.lastMove[0][1] - c : 0;
+    const dy = isDest ? gs.lastMove[0][0] - r : 0;
+    return (
               <button
                 key={`${r}-${c}`}
                 type="button"
@@ -349,7 +369,15 @@ export function ChessGame() {
                 onClick={() => onSquare(r, c)}
                 aria-label={`Petak ${'abcdefgh'[c]}${8 - r}`}
               >
-                {cell && <ChessPiece type={cell.t} side={cell.s} size="82%" />}
+                {cell && (
+                  <span
+                    key={isDest ? `mv-${r}-${c}-${gs.moveSeq || 0}` : `sq-${r}-${c}`}
+                    className={isDest ? 'anim-piece-move' : ''}
+                    style={{ '--dx': dx, '--dy': dy, display: 'inline-flex', alignItems: 'center', justifyContent: 'center', width: '100%', height: '100%' }}
+                  >
+                    <ChessPiece type={cell.t} side={cell.s} size="82%" />
+                  </span>
+                )}
               </button>
             );
           }))}
@@ -364,7 +392,7 @@ export function initCheckers() {
   const b = Array.from({ length: 8 }, () => Array(8).fill(null));
   for (let r = 0; r < 3; r++) for (let c = 0; c < 8; c++) if ((r + c) % 2 === 1) b[r][c] = { s: 'guest', k: false };
   for (let r = 5; r < 8; r++) for (let c = 0; c < 8; c++) if ((r + c) % 2 === 1) b[r][c] = { s: 'host', k: false };
-  return { board: b, turn: 'host', winner: null, note: 'Gerak diagonal & lompati bidak lawan.' };
+  return { board: b, turn: 'host', lastMove: null, moveSeq: 0, winner: null, note: 'Gerak diagonal & lompati bidak lawan.' };
 }
 
 function getCheckerMoves(b, r, c) {
@@ -398,6 +426,10 @@ export function CheckersGame() {
       const piece = next.board[sr][sc];
       next.board[r][c] = piece;
       next.board[sr][sc] = null;
+      if ((piece.s === 'host' && r === 0) || (piece.s === 'guest' && r === 7)) piece.k = true;
+      next.lastMove = [[sr, sc], [r, c]];
+      next.moveSeq = (gs.moveSeq || 0) + 1;
+      playSound(leg.cap ? 'capture' : 'piece');
       if (leg.cap) {
         next.board[leg.cap[0]][leg.cap[1]] = null;
         const moreJumps = getCheckerMoves(next.board, r, c).filter((m) => m.cap);
@@ -428,10 +460,17 @@ export function CheckersGame() {
           {gs.board.map((row, r) => row.map((cell, c) => {
             const sel = selected && selected[0] === r && selected[1] === c;
             const leg = legal.find((m) => m.r === r && m.c === c);
+            const isDest = gs.lastMove && gs.lastMove[1][0] === r && gs.lastMove[1][1] === c;
+            const dx = isDest ? gs.lastMove[0][1] - c : 0;
+            const dy = isDest ? gs.lastMove[0][0] - r : 0;
             return (
               <button key={`${r}-${c}`} type="button" className={`chess-sq-btn ${(r + c) % 2 === 0 ? 'light' : 'dark'} ${sel ? 'selected' : ''} ${leg ? 'legal' : ''}`} disabled={!isMyTurn || !!gs.winner} onClick={() => onSquare(r, c)}>
                 {cell && (
-                  <span className="anim-pop" style={{ width: '74%', height: '74%', borderRadius: '50%', background: cell.s === 'host' ? 'radial-gradient(circle at 35% 35%, #FB7185, #9F1239)' : 'radial-gradient(circle at 35% 35%, #FDE68A, #B45309)', border: '2px solid rgba(255,255,255,0.6)', boxShadow: '0 3px 6px rgba(0,0,0,0.4)', display: 'flex', alignItems: 'center', justifyContent: 'center', color: '#fff' }}>
+                  <span
+                    key={isDest ? `ck-${r}-${c}-${gs.moveSeq || 0}` : `ck-${r}-${c}`}
+                    className={isDest ? 'anim-piece-move' : ''}
+                    style={{ '--dx': dx, '--dy': dy, width: '74%', height: '74%', borderRadius: '50%', background: cell.s === 'host' ? 'radial-gradient(circle at 35% 35%, #FB7185, #9F1239)' : 'radial-gradient(circle at 35% 35%, #FDE68A, #B45309)', border: '2px solid rgba(255,255,255,0.6)', boxShadow: '0 3px 6px rgba(0,0,0,0.4)', display: 'flex', alignItems: 'center', justifyContent: 'center', color: '#fff' }}
+                  >
                     {cell.k && <BeIcon name="crown" size={14} />}
                   </span>
                 )}
@@ -456,6 +495,7 @@ export function MancalaGame() {
   const myR = gs.turn;
   const canClick = (i) => isMyTurn && !gs.winner && gs.pits[i] > 0 && ((myR === 'host' && i <= 5) || (myR === 'guest' && i >= 7 && i <= 12));
   const sow = (startIdx) => {
+    playSound('piece');
     const next = JSON.parse(JSON.stringify(gs));
     let idx = startIdx, seeds = next.pits[idx];
     next.pits[idx] = 0;
@@ -559,15 +599,16 @@ export function BlackjackGame() {
         <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit,minmax(220px,1fr))', gap: 16, width: '100%', maxWidth: 600 }}>
           <div className="parlor-card">
             <h3 className="sub-heading">{getPlayerName(activeRole)} (Total: {bjScore(gs.hands[activeRole])})</h3>
-            <div className="g-card-hand" style={{ justifyContent: 'flex-start' }}>{gs.hands[activeRole].map((c, i) => <SuitCard key={i} suit={c.s} val={c.v} />)}</div>
+            <div className="g-card-hand" style={{ justifyContent: 'flex-start' }}>{gs.hands[activeRole].map((c, i) => <span key={`${c.s}-${c.v}-${i}`} className="anim-card-play" style={{ display: 'inline-flex' }}><SuitCard suit={c.s} val={c.v} /></span>)}</div>
           </div>
           <div className="parlor-card">
             <h3 className="sub-heading">{getPlayerName(oppR)} ({revealed ? `Total: ${bjScore(gs.hands[oppR])}` : `${gs.hands[oppR].length} kartu`})</h3>
-            <div className="g-card-hand" style={{ justifyContent: 'flex-start' }}>{gs.hands[oppR].map((c, i) => <SuitCard key={i} suit={c.s} val={c.v} hidden={!revealed && i > 0} />)}</div>
+            <div className="g-card-hand" style={{ justifyContent: 'flex-start' }}>{gs.hands[oppR].map((c, i) => <span key={`${c.s}-${c.v}-${i}-${revealed}`} className="anim-card-play" style={{ display: 'inline-flex' }}><SuitCard suit={c.s} val={c.v} hidden={!revealed && i > 0} /></span>)}</div>
           </div>
         </div>
         <div style={{ display: 'flex', gap: 10 }}>
           <button type="button" className="btn btn-primary" disabled={!isMyTurn || !!gs.winner || gs.stand[activeRole]} onClick={() => {
+            playSound('card');
             const next = JSON.parse(JSON.stringify(gs));
             next.hands[activeRole].push(next.deck.pop());
             if (bjScore(next.hands[activeRole]) > 21) next.stand[activeRole] = true;
@@ -576,6 +617,7 @@ export function BlackjackGame() {
             commit(next);
           }}>Hit (+1 Kartu)</button>
           <button type="button" className="btn btn-secondary" disabled={!isMyTurn || !!gs.winner || gs.stand[activeRole]} onClick={() => {
+            playSound('click');
             const next = JSON.parse(JSON.stringify(gs));
             next.stand[activeRole] = true;
             resolve(next);
@@ -613,24 +655,30 @@ export function ThirtyOneGame() {
       <div className="g-center">
         <div style={{ display: 'flex', gap: 16, alignItems: 'center' }}>
           <button type="button" className="btn btn-outline" style={{ height: 92, minWidth: 72 }} disabled={!isMyTurn || !!gs.winner || gs.drawn} onClick={() => {
+            playSound('card');
             const next = JSON.parse(JSON.stringify(gs));
             next.hands[activeRole].push(next.deck.pop());
             next.drawn = true;
             commit(next);
           }}>Dek ({gs.deck.length})</button>
-          <SuitCard suit={top.s} val={top.v} disabled={!isMyTurn || !!gs.winner || gs.drawn} onClick={() => {
-            const next = JSON.parse(JSON.stringify(gs));
-            next.hands[activeRole].push(next.discard.pop());
-            next.drawn = true;
-            commit(next);
-          }} />
+          <span key={`top31-${top.s}-${top.v}-${gs.discard.length}`} className="anim-card-play" style={{ display: 'inline-flex' }}>
+            <SuitCard suit={top.s} val={top.v} disabled={!isMyTurn || !!gs.winner || gs.drawn} onClick={() => {
+              playSound('card');
+              const next = JSON.parse(JSON.stringify(gs));
+              next.hands[activeRole].push(next.discard.pop());
+              next.drawn = true;
+              commit(next);
+            }} />
+          </span>
         </div>
-        <button type="button" className="btn btn-secondary" disabled={!isMyTurn || !!gs.winner || gs.drawn || !!gs.knockedBy} onClick={() => commit({ ...gs, knockedBy: activeRole, turn: oppR })}>Knock (Tutup Ronde)</button>
+        <button type="button" className="btn btn-secondary" disabled={!isMyTurn || !!gs.winner || gs.drawn || !!gs.knockedBy} onClick={() => { playSound('ping'); commit({ ...gs, knockedBy: activeRole, turn: oppR }); }}>Knock (Tutup Ronde)</button>
         <p className="form-label">Kartu {getPlayerName(activeRole)} (Skor bunga tertinggi: {score31(gs.hands[activeRole])})</p>
         <div className="g-card-hand">
           {gs.hands[activeRole].map((c, i) => (
-            <SuitCard key={i} suit={c.s} val={c.v} disabled={!isMyTurn || !!gs.winner || !gs.drawn} onClick={() => {
-              const next = JSON.parse(JSON.stringify(gs));
+            <span key={`${c.s}-${c.v}-${i}`} className="anim-card-play" style={{ display: 'inline-flex' }}>
+              <SuitCard suit={c.s} val={c.v} disabled={!isMyTurn || !!gs.winner || !gs.drawn} onClick={() => {
+                playSound('card');
+                const next = JSON.parse(JSON.stringify(gs));
               next.discard.push(next.hands[activeRole].splice(i, 1)[0]);
               next.drawn = false;
               if (next.knockedBy === oppR || score31(next.hands[activeRole]) === 31) {
@@ -640,6 +688,7 @@ export function ThirtyOneGame() {
               } else next.turn = oppR;
               commit(next);
             }} />
+            </span>
           ))}
         </div>
       </div>
@@ -658,6 +707,7 @@ export function GobbletGame() {
   const topOf = (cell) => cell.length ? cell[cell.length - 1] : null;
   const place = (i) => {
     if (!selSize) return;
+    playSound('piece');
     const next = JSON.parse(JSON.stringify(gs));
     const idx = next.reserve[next.turn].indexOf(selSize);
     if (idx === -1) return;
@@ -689,7 +739,7 @@ export function GobbletGame() {
             const px = top ? (top.sz === 1 ? 24 : top.sz === 2 ? 38 : 54) : 0;
             return (
               <button key={i} type="button" className="g-cell-btn" style={{ aspectRatio: '1', height: 'auto' }} disabled={!isMyTurn || !!gs.winner || !ok} onClick={() => place(i)}>
-                {top && <span className="anim-pop" style={{ width: px, height: px, borderRadius: '50%', background: top.s === 'host' ? 'var(--primary)' : 'var(--secondary)', border: '2px solid rgba(255,255,255,0.65)', display: 'inline-block' }} />}
+                {top && <span key={`${top.s}-${top.sz}`} className="anim-pop" style={{ width: px, height: px, borderRadius: '50%', background: top.s === 'host' ? 'var(--primary)' : 'var(--secondary)', border: '2px solid rgba(255,255,255,0.65)', display: 'inline-block' }} />}
               </button>
             );
           })}

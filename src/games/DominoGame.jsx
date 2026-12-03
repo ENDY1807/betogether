@@ -1,6 +1,7 @@
 import React, { useState, useRef, useEffect } from 'react';
 import { DominoTile } from '../components/TabletopVisuals';
 import { shuffle, useGameBridge, GameHeader } from './gameHelpers';
+import { playSound } from '../utils/soundEffects';
 
 export function initDomino() {
   const tiles = [];
@@ -42,25 +43,33 @@ export function DominoGame() {
     if (next.chain.length === 0) {
       next.hands[activeRole].splice(i, 1);
       next.chain.push({ a: t[0], b: t[1] });
+      next.lastAddedSide = 'center';
     } else if (side === 'left') {
       if (t[0] !== leftEnd && t[1] !== leftEnd) {
+        playSound('error');
         commit({ ...gs, note: `Balak ${t[0]}|${t[1]} tidak cocok dengan Ujung Kiri (${leftEnd}). Kartu dikembalikan ke tangan.` });
         return;
       }
       next.hands[activeRole].splice(i, 1);
       const pair = t[1] === leftEnd ? t : [t[1], t[0]];
       next.chain.unshift({ a: pair[0], b: pair[1] });
+      next.lastAddedSide = 'left';
     } else if (side === 'right') {
       if (t[0] !== rightEnd && t[1] !== rightEnd) {
+        playSound('error');
         commit({ ...gs, note: `Balak ${t[0]}|${t[1]} tidak cocok dengan Ujung Kanan (${rightEnd}). Kartu dikembalikan ke tangan.` });
         return;
       }
       next.hands[activeRole].splice(i, 1);
       const pair = t[0] === rightEnd ? t : [t[1], t[0]];
       next.chain.push({ a: pair[0], b: pair[1] });
+      next.lastAddedSide = 'right';
     } else {
       return;
     }
+
+    playSound('card');
+    next.seq = (gs.seq || 0) + 1;
 
     next.passes = 0;
     next.note = `${getPlayerName(activeRole)} meletakkan balak ${t[0]}|${t[1]}.`;
@@ -95,6 +104,7 @@ export function DominoGame() {
       if (target) {
         playTile(dragState.idx, target);
       } else {
+        playSound('error');
         commit({ ...gs, note: 'Letakkan balak tepat di kotak Ujung Kiri atau Ujung Kanan! Kartu dikembalikan ke tangan.' });
       }
       setDragState(null);
@@ -119,6 +129,7 @@ export function DominoGame() {
       next.note = `Gaple (kedua pemain buntu)! Total titik: ${getPlayerName('host')} ${hp} vs ${getPlayerName('guest')} ${gp}.`;
       if (next.winner !== 'draw') awardPoint(next.winner, 1);
     } else {
+      playSound('click');
       next.turn = oppR;
       next.note = `${getPlayerName(activeRole)} lewat giliran.`;
     }
@@ -179,13 +190,21 @@ export function DominoGame() {
               {gs.chain.map((item, idx) => {
                 const [a, b] = getEnds(item);
                 const isDouble = a === b;
+                const isNew =
+                  (gs.lastAddedSide === 'left' && idx === 0) ||
+                  ((gs.lastAddedSide === 'right' || gs.lastAddedSide === 'center') && idx === gs.chain.length - 1);
                 return (
-                  <DominoTile
-                    key={idx}
-                    a={a}
-                    b={b}
-                    orientation={isDouble ? 'vertical' : 'horizontal'}
-                  />
+                  <span
+                    key={isNew ? `new-${idx}-${gs.seq || 0}` : `tile-${idx}`}
+                    className={isNew ? 'anim-card-play' : ''}
+                    style={{ display: 'inline-flex' }}
+                  >
+                    <DominoTile
+                      a={a}
+                      b={b}
+                      orientation={isDouble ? 'vertical' : 'horizontal'}
+                    />
+                  </span>
                 );
               })}
 
@@ -221,6 +240,7 @@ export function DominoGame() {
             className="btn btn-outline"
             disabled={!isMyTurn || !!gs.winner || !gs.boneyard.length || hasAnyPlayable}
             onClick={() => {
+              playSound('card');
               const next = JSON.parse(JSON.stringify(gs));
               if (next.boneyard.length) next.hands[activeRole].push(next.boneyard.pop());
               next.passes = 0;

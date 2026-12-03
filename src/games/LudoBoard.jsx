@@ -2,6 +2,7 @@ import React, { useState, useRef, useEffect } from 'react';
 import BeIcon from '../components/BeIcon';
 import { DiceFace } from '../components/TabletopVisuals';
 import { useGameBridge, GameHeader } from './gameHelpers';
+import { playSound } from '../utils/soundEffects';
 
 // Exact 52-tile clockwise outer track on a 15x15 Ludo King grid [row, col] (0..14)
 // Index 0 = Red start (6, 1) -> goes right, up, across top, down right arm, etc.
@@ -112,6 +113,7 @@ export function LudoGame() {
 
   const handleRollDice = () => {
     if (rolling) return;
+    playSound('dice');
     setRolling(true);
     let ticks = 0;
     rollIvRef.current = setInterval(() => {
@@ -170,6 +172,7 @@ export function LudoGame() {
       next.note = `Giliran ${getPlayerName(opp)}.`;
     }
     next.rolled = false;
+    playSound(captured ? 'capture' : 'piece');
     commit(next);
   };
 

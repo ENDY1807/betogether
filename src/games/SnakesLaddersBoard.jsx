@@ -2,6 +2,7 @@ import React, { useState, useRef, useEffect } from 'react';
 import BeIcon from '../components/BeIcon';
 import { DiceFace } from '../components/TabletopVisuals';
 import { useGameBridge, GameHeader } from './gameHelpers';
+import { playSound } from '../utils/soundEffects';
 
 function segmentsIntersect(a, b, c, d) {
   const ccw = (p1, p2, p3) => (p3.y - p1.y) * (p2.x - p1.x) > (p2.y - p1.y) * (p3.x - p1.x);
@@ -260,11 +261,13 @@ export function SnakesLaddersGame() {
       const tick = () => {
         if (i < steps.length) {
           const nextTile = steps[i++];
+          playSound('piece');
           setDisplayPos((prev) => ({ ...prev, [rKey]: nextTile }));
           stepTimerRef.current = setTimeout(tick, 175);
         } else if (hasJump) {
           // Pause briefly on snake/ladder mouth, then slide to final tile
           stepTimerRef.current = setTimeout(() => {
+            playSound(target > start ? 'ping' : 'error');
             setDisplayPos((prev) => ({ ...prev, [rKey]: target }));
           }, 260);
         }
@@ -278,6 +281,7 @@ export function SnakesLaddersGame() {
 
   const rollDice = () => {
     if (rolling) return;
+    playSound('dice');
     setRolling(true);
     let ticks = 0;
     rollIvRef.current = setInterval(() => {

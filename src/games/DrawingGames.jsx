@@ -1,5 +1,6 @@
 import React, { useState, useRef, useEffect } from 'react';
 import { useGameBridge, GameHeader } from './gameHelpers';
+import { playSound } from '../utils/soundEffects';
 
 const PALETTE = ['#1E1916', '#B83B4B', '#2E6B4E', '#2463EB', '#D9822B', '#7C3AED', '#FFFFFF'];
 const DRAW_WORDS = ['Kucing Tidur', 'Rumah Pohon', 'Kopi Susu', 'Sepeda Ontel', 'Pelangi', 'Kue Ulang Tahun', 'Payung Hujan', 'Kapal Layar', 'Gitar Akustik', 'Gunung Berapi'];
@@ -387,6 +388,7 @@ export function ColorMatchGame() {
 
   useEffect(() => {
     if (memSec <= 0 || gs.winner) return;
+    if (memSec <= 3) playSound('tick');
     const t = setTimeout(() => setMemSec((s) => Math.max(0, s - 1)), 1000);
     return () => clearTimeout(t);
   }, [memSec, gs.winner]);
@@ -398,6 +400,7 @@ export function ColorMatchGame() {
   };
 
   const lock = () => {
+    playSound('ping');
     const next = JSON.parse(JSON.stringify(gs));
     next.submissions[activeRole] = rgb;
     if (isLocal && !next.submissions.guest) next.turn = 'guest';
@@ -435,7 +438,7 @@ export function ColorMatchGame() {
       />
       <div className="g-center">
         {both ? (
-          <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit,minmax(140px,1fr))', gap: 16, width: '100%', maxWidth: 540, textAlign: 'center' }}>
+          <div className="anim-pop" style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit,minmax(140px,1fr))', gap: 16, width: '100%', maxWidth: 540, textAlign: 'center' }}>
             <div className="parlor-card" style={{ padding: 14 }}>
               <div style={{ width: 92, height: 92, margin: '0 auto 8px', borderRadius: 12, background: `rgb(${gs.target.join(',')})`, border: '2px solid var(--border)' }} />
               <strong>Warna Target</strong>
@@ -519,10 +522,13 @@ export function initSlidingPuzzle() {
 }
 export function SlidingPuzzleGame() {
   const { gs, activeRole, getPlayerName, commit, awardPoint } = useGameBridge(initSlidingPuzzle);
+  const [lastSlide, setLastSlide] = useState(null);
   const b = gs.boards[activeRole];
   const slide = (i) => {
     const z = b.indexOf(0);
     if (Math.abs(Math.floor(i / 4) - Math.floor(z / 4)) + Math.abs((i % 4) - (z % 4)) !== 1) return;
+    playSound('piece');
+    setLastSlide({ to: z, dx: (i % 4) - (z % 4), dy: Math.floor(i / 4) - Math.floor(z / 4), seq: gs.moves[activeRole] + 1 });
     const next = JSON.parse(JSON.stringify(gs));
     const nb = next.boards[activeRole];
     [nb[i], nb[z]] = [nb[z], nb[i]];
@@ -535,7 +541,21 @@ export function SlidingPuzzleGame() {
       <GameHeader gs={gs} isMyTurn={true} getPlayerName={getPlayerName} customStatus={gs.winner ? `Pemenang: ${getPlayerName(gs.winner)}` : `Langkahmu: ${gs.moves[activeRole]}`} />
       <div className="g-center">
         <div className="g-board-grid" style={{ gridTemplateColumns: 'repeat(4,64px)' }}>
-          {b.map((v, i) => <button key={i} type="button" className="g-cell-btn" style={{ height: 64, background: v === 0 ? 'transparent' : 'var(--surface)', borderStyle: v === 0 ? 'dashed' : 'solid' }} disabled={v === 0 || !!gs.winner} onClick={() => slide(i)}>{v || ''}</button>)}
+          {b.map((v, i) => {
+            const isMoved = lastSlide && lastSlide.to === i && lastSlide.seq === gs.moves[activeRole];
+            return (
+              <button
+                key={isMoved ? `sp-${i}-${lastSlide.seq}` : i}
+                type="button"
+                className={`g-cell-btn ${isMoved ? 'anim-piece-move' : ''}`}
+                style={{ '--dx': isMoved ? lastSlide.dx : 0, '--dy': isMoved ? lastSlide.dy : 0, height: 64, background: v === 0 ? 'transparent' : 'var(--surface)', borderStyle: v === 0 ? 'dashed' : 'solid' }}
+                disabled={v === 0 || !!gs.winner}
+                onClick={() => slide(i)}
+              >
+                {v || ''}
+              </button>
+            );
+          })}
         </div>
       </div>
     </>

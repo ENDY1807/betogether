@@ -1,5 +1,6 @@
 import React, { useState, useEffect } from 'react';
 import { RoomProvider, useRoom } from './context/RoomContext';
+import { isSoundMuted, setSoundMuted, playSound } from './utils/soundEffects';
 import BeIcon from './components/BeIcon';
 import EntryView from './components/EntryView';
 import LobbyView from './components/LobbyView';
@@ -15,6 +16,7 @@ function AppShell() {
   } = useRoom();
 
   const [theme, setTheme] = useState(() => localStorage.getItem('betogether_theme') || 'dark');
+  const [muted, setMuted] = useState(() => isSoundMuted());
 
   useEffect(() => {
     document.documentElement.setAttribute('data-theme', theme);
@@ -100,6 +102,21 @@ function AppShell() {
                 </button>
               </>
             )}
+
+            <button
+              type="button"
+              className="btn btn-ghost"
+              aria-label={muted ? 'Nyalakan efek suara' : 'Bisukan efek suara'}
+              aria-pressed={!muted}
+              onClick={() => {
+                const next = setSoundMuted(!muted);
+                setMuted(next);
+                if (!next) playSound('ping');
+              }}
+            >
+              <BeIcon name={muted ? 'volumeOff' : 'volumeOn'} />
+              <span className="btn-label-hide-sm">{muted ? 'Bisu' : 'Suara'}</span>
+            </button>
 
             <button
               type="button"

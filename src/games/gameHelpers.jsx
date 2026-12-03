@@ -39,7 +39,7 @@ export function GameHeader({ gs, customStatus, isMyTurn, getPlayerName }) {
   const statusText = gs.winner
     ? (gs.winner === 'draw' ? 'Hasil Seri!' : `Pemenang: ${getPlayerName(gs.winner)}`)
     : (customStatus || (isMyTurn ? `Giliranmu (${getPlayerName(gs.turn)})` : `Menunggu ${getPlayerName(gs.turn)}...`));
-  const cls = gs.winner ? 'winner' : isMyTurn ? 'my-turn' : '';
+  const cls = gs.winner ? 'winner anim-win' : isMyTurn ? 'my-turn' : '';
   return (
     <div className="g-header-bar">
       <span className={`g-status-pill ${cls}`}>{statusText}</span>

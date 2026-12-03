@@ -1,8 +1,9 @@
-import React, { useState, useEffect } from 'react';
+import React, { useState, useEffect, useRef } from 'react';
 import BeIcon from './BeIcon';
 import { BE_GAMES } from '../data/gamesCatalog';
 import { useRoom } from '../context/RoomContext';
 import { GAME_COMPONENTS } from '../games/registry';
+import { playSound } from '../utils/soundEffects';
 
 const PINGS = [
   { id: 'heart', icon: 'heartPair', label: 'Kirim Hati', msg: 'mengirimkan hati untukmu' },
@@ -11,22 +12,46 @@ const PINGS = [
 ];
 
 export default function GameArena() {
-  const { room, mode, isHost, selectGame, emitGameEvent, subscribeEvents, getPlayerName } = useRoom();
+  const { room, mode, role, isLocal, isHost, selectGame, emitGameEvent, subscribeEvents, getPlayerName } = useRoom();
   const [showRules, setShowRules] = useState(false);
   const [pingToast, setPingToast] = useState(null);
+  const prevWinnerRef = useRef(null);
+  const prevTurnRef = useRef(null);
 
   const game = BE_GAMES.find((g) => g.id === room?.currentGameId);
   const GameComponent = game ? GAME_COMPONENTS[game.id] : null;
 
   useEffect(() => {
     setShowRules(false);
+    prevWinnerRef.current = null;
+    prevTurnRef.current = null;
   }, [room?.currentGameId]);
+
+  useEffect(() => {
+    const w = room?.gameState?.winner || null;
+    if (w && prevWinnerRef.current !== w) {
+      if (w === 'draw') playSound('draw');
+      else if (isLocal || w === role) playSound('win');
+      else playSound('lose');
+    }
+    prevWinnerRef.current = w;
+  }, [room?.gameState?.winner, isLocal, role]);
+
+  useEffect(() => {
+    const turn = room?.gameState?.turn || null;
+    const w = room?.gameState?.winner || null;
+    if (!w && !isLocal && turn && prevTurnRef.current && prevTurnRef.current !== turn && turn === role) {
+      playSound('ping');
+    }
+    prevTurnRef.current = turn;
+  }, [room?.gameState?.turn, room?.gameState?.winner, isLocal, role]);
 
   useEffect(() => {
     return subscribeEvents((ev, fromRole) => {
       if (ev.kind === 'love_ping') {
         const p = PINGS.find((x) => x.id === ev.pingId);
         if (p) {
+          playSound('ping');
           setPingToast({ icon: p.icon, text: `${getPlayerName(fromRole)} ${p.msg}` });
           setTimeout(() => setPingToast(null), 3500);
         }

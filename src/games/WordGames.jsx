@@ -1,5 +1,6 @@
 import React, { useState } from 'react';
 import { useGameBridge, GameHeader } from './gameHelpers';
+import { playSound } from '../utils/soundEffects';
 
 // 31. HANGMAN
 export const initHangman = () => ({ setter: 'host', word: '', hint: '', guessed: [], lives: 6, winner: null });
@@ -53,7 +54,8 @@ export function HangmanGame() {
           {'ABCDEFGHIJKLMNOPQRSTUVWXYZ'.split('').map((l) => (
             <button key={l} type="button" className="btn btn-outline" style={{ minWidth: 44, padding: 8 }} disabled={!canGuess || gs.guessed.includes(l)} onClick={() => {
               const next = { ...gs, guessed: [...gs.guessed, l] };
-              if (!next.word.includes(l)) next.lives--;
+              if (!next.word.includes(l)) { playSound('error'); next.lives--; }
+              else playSound('flip');
               if (next.word.split('').every((ch) => next.guessed.includes(ch))) { next.winner = guesser; awardPoint(guesser, 1); }
               else if (next.lives <= 0) { next.winner = next.setter; awardPoint(next.setter, 1); }
               commit(next);
