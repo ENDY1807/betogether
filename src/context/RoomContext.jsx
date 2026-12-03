@@ -1,7 +1,25 @@
 import React, { createContext, useContext, useState, useRef, useCallback, useEffect } from 'react';
+import Peer from 'peerjs';
 import { GAME_INITIALIZERS } from '../games/registry';
 
 const RoomContext = createContext(null);
+
+const ICE_CONFIG = {
+  iceServers: [
+    { urls: 'stun:stun.l.google.com:19302' },
+    { urls: 'stun:stun1.l.google.com:19302' },
+    { urls: 'stun:global.stun.twilio.com:3478' }
+  ]
+};
+
+function generateRoomCode() {
+  const chars = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789';
+  let code = '';
+  for (let i = 0; i < 6; i++) {
+    code += chars[Math.floor(Math.random() * chars.length)];
+  }
+  return code;
+}
 
 export function RoomProvider({ children }) {
   const [mode, setMode] = useState('remote');
@@ -13,136 +31,216 @@ export function RoomProvider({ children }) {
   const [unreadChat, setUnreadChat] = useState(0);
   const [chatOpen, setChatOpen] = useState(false);
 
-  const wsRef = useRef(null);
+  const peerRef = useRef(null);
+  const connRef = useRef(null);
   const roomRef = useRef(null);
+  const roleRef = useRef(null);
   const modeRef = useRef('remote');
   const manualLeaveRef = useRef(false);
   const eventListenersRef = useRef(new Set());
   const chatOpenRef = useRef(false);
 
-  useEffect(() => {
-    roomRef.current = room;
-  }, [room]);
-
-  useEffect(() => {
-    modeRef.current = mode;
-  }, [mode]);
-
+  useEffect(() => { roomRef.current = room; }, [room]);
+  useEffect(() => { roleRef.current = role; }, [role]);
+  useEffect(() => { modeRef.current = mode; }, [mode]);
   useEffect(() => {
     chatOpenRef.current = chatOpen;
     if (chatOpen) setUnreadChat(0);
   }, [chatOpen]);
 
-  const ensureWs = useCallback((onOpen) => {
-    if (wsRef.current && wsRef.current.readyState === 1) {
-      onOpen(wsRef.current);
+  const sendOverPeer = useCallback((payload) => {
+    if (connRef.current && connRef.current.open) {
+      connRef.current.send(payload);
+    }
+  }, []);
+
+  const destroyPeer = useCallback(() => {
+    if (connRef.current) {
+      try { connRef.current.close(); } catch {}
+      connRef.current = null;
+    }
+    if (peerRef.current) {
+      try { peerRef.current.destroy(); } catch {}
+      peerRef.current = null;
+    }
+  }, []);
+
+  const handleIncomingData = useCallback((msg, conn) => {
+    if (!msg || typeof msg !== 'object') return;
+
+    if (msg.type === 'join_hello' && roleRef.current === 'host') {
+      const cur = roomRef.current;
+      if (!cur) return;
+      const guestName = String(msg.name || 'Partner').trim().slice(0, 24) || 'Partner';
+      const updated = {
+        ...cur,
+        guest: { id: conn.peer, name: guestName, connected: true }
+      };
+      roomRef.current = updated;
+      setRoom(updated);
+      setConnected(true);
+      setAlert(`${guestName} berhasil bergabung ke room!`);
+      conn.send({ type: 'room_joined', role: 'guest', room: updated });
       return;
     }
-    const proto = window.location.protocol === 'https:' ? 'wss:' : 'ws:';
-    const ws = new WebSocket(`${proto}//${window.location.host}/ws`);
-    wsRef.current = ws;
-    let opened = false;
 
-    ws.onopen = () => {
-      opened = true;
+    if (msg.type === 'room_joined' && roleRef.current === 'guest') {
+      roomRef.current = msg.room;
+      setRoom(msg.room);
       setConnected(true);
       setAlert('');
-      onOpen(ws);
-    };
+      return;
+    }
 
-    ws.onerror = () => {
-      if (!opened) {
-        setAlert('Gagal terhubung ke server multiplayer. Pastikan server aktif (jalankan "npm start" lalu buka http://localhost:3000).');
-      }
-    };
+    if (msg.type === 'game_selected') {
+      roomRef.current = msg.room;
+      setRoom(msg.room);
+      return;
+    }
 
-    ws.onmessage = (ev) => {
-      let msg;
-      try { msg = JSON.parse(ev.data); } catch { return; }
+    if (msg.type === 'state_synced') {
+      setRoom((prev) => {
+        const next = prev ? { ...prev, gameState: msg.gameState, scores: msg.scores || prev.scores } : prev;
+        roomRef.current = next;
+        return next;
+      });
+      return;
+    }
 
-      if (msg.type === 'error') {
-        setAlert(msg.message);
-        return;
-      }
-      if (msg.type === 'room_created' || msg.type === 'room_joined') {
-        setRole(msg.role);
-        roomRef.current = msg.room;
-        setRoom(msg.room);
-        return;
-      }
-      if (msg.type === 'partner_joined') {
-        roomRef.current = msg.room;
-        setRoom(msg.room);
-        setAlert(`${msg.room.guest?.name || 'Pasanganmu'} berhasil bergabung ke room!`);
-        return;
-      }
-      if (msg.type === 'partner_disconnected') {
-        roomRef.current = msg.room;
-        setRoom(msg.room);
-        setAlert('Koneksi pasangan terputus sementara.');
-        return;
-      }
-      if (msg.type === 'game_selected') {
-        roomRef.current = msg.room;
-        setRoom(msg.room);
-        return;
-      }
-      if (msg.type === 'state_synced') {
-        setRoom((prev) => {
-          const next = prev ? { ...prev, gameState: msg.gameState, scores: msg.scores || prev.scores } : prev;
-          roomRef.current = next;
-          return next;
-        });
-        return;
-      }
-      if (msg.type === 'game_event') {
-        eventListenersRef.current.forEach((fn) => fn(msg.event, msg.fromRole));
-        return;
-      }
-      if (msg.type === 'chat_message') {
-        setChatMessages((prev) => [...prev, msg]);
-        if (!chatOpenRef.current) setUnreadChat((u) => u + 1);
-      }
-    };
+    if (msg.type === 'game_event') {
+      eventListenersRef.current.forEach((fn) => fn(msg.event, msg.fromRole));
+      return;
+    }
 
-    ws.onclose = () => {
-      setConnected(false);
-      if (manualLeaveRef.current) {
-        manualLeaveRef.current = false;
-        return;
+    if (msg.type === 'chat_message') {
+      setChatMessages((prev) => [...prev, msg]);
+      if (!chatOpenRef.current && msg.fromRole !== roleRef.current) {
+        setUnreadChat((u) => u + 1);
       }
-      if (!opened) {
-        setAlert('Koneksi ke server terputus. Pastikan server berjalan (npm start) dan muat ulang halaman.');
-      }
-    };
+    }
   }, []);
 
   const createRoom = useCallback((name) => {
+    destroyPeer();
+    manualLeaveRef.current = false;
     setMode('remote');
     modeRef.current = 'remote';
-    ensureWs((ws) => {
-      ws.send(JSON.stringify({ type: 'create_room', name: name.trim() || 'Host' }));
+    const hostName = String(name || '').trim().slice(0, 24) || 'Host';
+    const code = generateRoomCode();
+    setAlert('Membuat room online...');
+
+    const peer = new Peer(`bt-${code}`, { config: ICE_CONFIG });
+    peerRef.current = peer;
+
+    peer.on('open', () => {
+      setRole('host');
+      roleRef.current = 'host';
+      setConnected(true);
+      setAlert('');
+      const initialRoom = {
+        code,
+        host: { id: `bt-${code}`, name: hostName, connected: true },
+        guest: null,
+        currentGameId: null,
+        gameState: null,
+        scores: { host: 0, guest: 0 }
+      };
+      roomRef.current = initialRoom;
+      setRoom(initialRoom);
     });
-  }, [ensureWs]);
+
+    peer.on('connection', (conn) => {
+      if (connRef.current && connRef.current.open) {
+        conn.on('open', () => {
+          conn.send({ type: 'error', message: 'Room sudah penuh (2 pemain aktif).' });
+          setTimeout(() => conn.close(), 300);
+        });
+        return;
+      }
+      connRef.current = conn;
+      conn.on('data', (data) => handleIncomingData(data, conn));
+      conn.on('close', () => {
+        if (manualLeaveRef.current) return;
+        setRoom((prev) => {
+          if (!prev || !prev.guest) return prev;
+          const next = { ...prev, guest: { ...prev.guest, connected: false } };
+          roomRef.current = next;
+          return next;
+        });
+        setAlert('Koneksi pasangan terputus sementara.');
+      });
+    });
+
+    peer.on('error', (err) => {
+      if (err.type === 'unavailable-id') {
+        createRoom(hostName);
+        return;
+      }
+      setAlert(`Gagal membuat room (${err.type || 'network'}). Periksa koneksi internetmu.`);
+    });
+  }, [destroyPeer, handleIncomingData]);
 
   const joinRoom = useCallback((name, code) => {
-    const clean = code.trim().toUpperCase();
+    const clean = String(code || '').trim().toUpperCase();
     if (clean.length < 4) {
       setAlert('Masukkan kode room 6 huruf dari pasanganmu.');
       return;
     }
+    destroyPeer();
+    manualLeaveRef.current = false;
     setMode('remote');
     modeRef.current = 'remote';
-    ensureWs((ws) => {
-      ws.send(JSON.stringify({ type: 'join_room', name: name.trim() || 'Partner', code: clean }));
+    const guestName = String(name || '').trim().slice(0, 24) || 'Partner';
+    setAlert('Menghubungkan ke room pasanganmu...');
+
+    const peer = new Peer({ config: ICE_CONFIG });
+    peerRef.current = peer;
+
+    peer.on('open', () => {
+      setRole('guest');
+      roleRef.current = 'guest';
+      const conn = peer.connect(`bt-${clean}`, { reliable: true });
+      connRef.current = conn;
+
+      conn.on('open', () => {
+        conn.send({ type: 'join_hello', name: guestName });
+      });
+
+      conn.on('data', (data) => {
+        if (data?.type === 'error') {
+          setAlert(data.message);
+          return;
+        }
+        handleIncomingData(data, conn);
+      });
+
+      conn.on('close', () => {
+        setConnected(false);
+        if (manualLeaveRef.current) {
+          manualLeaveRef.current = false;
+          return;
+        }
+        setAlert('Koneksi ke Host terputus.');
+      });
     });
-  }, [ensureWs]);
+
+    peer.on('error', (err) => {
+      if (err.type === 'peer-unavailable') {
+        setAlert('Kode room tidak ditemukan atau Host belum membuka room.');
+      } else {
+        setAlert(`Gagal terhubung (${err.type || 'network'}). Coba lagi.`);
+      }
+    });
+  }, [destroyPeer, handleIncomingData]);
 
   const startLocalMode = useCallback(() => {
+    destroyPeer();
     setMode('local');
     modeRef.current = 'local';
     setRole('host');
+    roleRef.current = 'host';
     setConnected(true);
+    setAlert('');
     const localRoom = {
       code: 'LOKAL',
       host: { id: 'local1', name: 'Pemain 1', connected: true },
@@ -153,22 +251,27 @@ export function RoomProvider({ children }) {
     };
     roomRef.current = localRoom;
     setRoom(localRoom);
-  }, []);
+  }, [destroyPeer]);
 
   const selectGame = useCallback((gameId) => {
-    const initFn = gameId ? GAME_INITIALIZERS[gameId] : null;
-    const initialState = initFn ? initFn() : (gameId ? { round: 1 } : null);
-
-    if (modeRef.current === 'local') {
-      const next = { ...roomRef.current, currentGameId: gameId, gameState: initialState };
-      roomRef.current = next;
-      setRoom(next);
+    const cur = roomRef.current;
+    if (!cur) return;
+    if (modeRef.current === 'remote' && roleRef.current !== 'host') return;
+    if (modeRef.current === 'remote' && gameId && !cur.guest?.connected) {
+      setAlert('Tunggu pasanganmu masuk ke room menggunakan kode sebelum memulai game.');
       return;
     }
-    if (wsRef.current && wsRef.current.readyState === 1) {
-      wsRef.current.send(JSON.stringify({ type: 'select_game', gameId, initialState }));
+
+    const initFn = gameId ? GAME_INITIALIZERS[gameId] : null;
+    const initialState = initFn ? initFn() : (gameId ? { round: 1 } : null);
+    const updated = { ...cur, currentGameId: gameId, gameState: initialState };
+    roomRef.current = updated;
+    setRoom(updated);
+
+    if (modeRef.current === 'remote') {
+      sendOverPeer({ type: 'game_selected', gameId, gameState: initialState, room: updated });
     }
-  }, []);
+  }, [sendOverPeer]);
 
   const syncGameState = useCallback((nextState, nextScores) => {
     const cur = roomRef.current;
@@ -180,14 +283,10 @@ export function RoomProvider({ children }) {
     };
     roomRef.current = updated;
     setRoom(updated);
-    if (modeRef.current === 'remote' && wsRef.current && wsRef.current.readyState === 1) {
-      wsRef.current.send(JSON.stringify({
-        type: 'sync_state',
-        gameState: updated.gameState,
-        scores: updated.scores
-      }));
+    if (modeRef.current === 'remote') {
+      sendOverPeer({ type: 'state_synced', gameState: updated.gameState, scores: updated.scores });
     }
-  }, []);
+  }, [sendOverPeer]);
 
   const awardPoint = useCallback((targetRole, delta = 1) => {
     const cur = roomRef.current;
@@ -199,20 +298,16 @@ export function RoomProvider({ children }) {
     const updated = { ...cur, scores: nextScores };
     roomRef.current = updated;
     setRoom(updated);
-    if (modeRef.current === 'remote' && wsRef.current && wsRef.current.readyState === 1) {
-      wsRef.current.send(JSON.stringify({
-        type: 'sync_state',
-        gameState: updated.gameState,
-        scores: updated.scores
-      }));
+    if (modeRef.current === 'remote') {
+      sendOverPeer({ type: 'state_synced', gameState: updated.gameState, scores: updated.scores });
     }
-  }, []);
+  }, [sendOverPeer]);
 
   const emitGameEvent = useCallback((event) => {
-    if (modeRef.current === 'remote' && wsRef.current && wsRef.current.readyState === 1) {
-      wsRef.current.send(JSON.stringify({ type: 'game_event', event }));
+    if (modeRef.current === 'remote') {
+      sendOverPeer({ type: 'game_event', fromRole: roleRef.current, event });
     }
-  }, []);
+  }, [sendOverPeer]);
 
   const subscribeEvents = useCallback((fn) => {
     eventListenersRef.current.add(fn);
@@ -220,19 +315,22 @@ export function RoomProvider({ children }) {
   }, []);
 
   const sendChat = useCallback((text) => {
-    if (wsRef.current && wsRef.current.readyState === 1) {
-      wsRef.current.send(JSON.stringify({ type: 'chat_message', text }));
-    }
-  }, []);
+    const clean = String(text || '').trim().slice(0, 240);
+    if (!clean) return;
+    const r = roleRef.current;
+    const cur = roomRef.current;
+    const senderName = r === 'host' ? (cur?.host?.name || 'Host') : (cur?.guest?.name || 'Partner');
+    const msg = { type: 'chat_message', fromRole: r, senderName, text: clean, timestamp: Date.now() };
+    setChatMessages((prev) => [...prev, msg]);
+    sendOverPeer(msg);
+  }, [sendOverPeer]);
 
   const leaveRoom = useCallback(() => {
     manualLeaveRef.current = true;
-    if (wsRef.current) {
-      try { wsRef.current.close(); } catch {}
-      wsRef.current = null;
-    }
+    destroyPeer();
     roomRef.current = null;
     modeRef.current = 'remote';
+    roleRef.current = null;
     setMode('remote');
     setRole(null);
     setRoom(null);
@@ -241,7 +339,7 @@ export function RoomProvider({ children }) {
     setChatMessages([]);
     setUnreadChat(0);
     setChatOpen(false);
-  }, []);
+  }, [destroyPeer]);
 
   const isHost = mode === 'local' || role === 'host';
   const isLocal = mode === 'local';
