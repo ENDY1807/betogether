@@ -29,9 +29,9 @@ export function initUno() {
   }
   return {
     deck, discard: [first], activeColor: first.color,
-    hands: { host, guest }, unoCalled: { host: false, guest: false },
+    hands: { host, guest },
     turn: 'host', winner: null, pendingWild: false,
-    note: 'Cocokkan warna atau angka. Tekan UNO saat tersisa 1-2 kartu!'
+    note: 'Cocokkan warna atau angka kartu di meja.'
   };
 }
 
@@ -55,7 +55,6 @@ export function UnoGame() {
       }
       if (next.deck.length > 0) next.hands[target].push(next.deck.pop());
     }
-    next.unoCalled[target] = false;
   };
 
   const playCard = (idx) => {
@@ -69,11 +68,7 @@ export function UnoGame() {
       commit(next);
       return;
     }
-    if (next.hands[activeRole].length === 1 && !next.unoCalled[activeRole]) {
-      next.note = `${getPlayerName(activeRole)} sisa 1 kartu! Segera tekan UNO!`;
-    } else {
-      next.note = `${getPlayerName(activeRole)} memainkan ${card.val}.`;
-    }
+    next.note = `${getPlayerName(activeRole)} memainkan ${card.val}.`;
     if (card.color === 'wild') {
       next.pendingWild = card.val;
       commit(next);
@@ -128,37 +123,6 @@ export function UnoGame() {
           <div style={{ display: 'flex', flexDirection: 'column', alignItems: 'center', gap: 8 }}>
             <div className="uno-color-diamond" style={{ background: colorHex[gs.activeColor] || '#E11D48' }} title={`Warna aktif: ${colorNames[gs.activeColor]}`} />
             <span style={{ fontSize: '0.75rem', fontWeight: 700 }}>{colorNames[gs.activeColor]}</span>
-            <button
-              type="button"
-              className={`btn ${gs.unoCalled[activeRole] ? 'btn-secondary' : myHand.length <= 2 ? 'btn-primary turn-pulse' : 'btn-primary'}`}
-              style={{ minHeight: 38, padding: '6px 14px', fontSize: '0.82rem' }}
-              disabled={!!gs.winner || myHand.length > 2 || gs.unoCalled[activeRole]}
-              onClick={() => {
-                playSound('ping');
-                const next = clone();
-                next.unoCalled[activeRole] = true;
-                next.note = `${getPlayerName(activeRole)} berteriak UNO!`;
-                commit(next);
-              }}
-            >
-              {gs.unoCalled[activeRole] ? 'UNO AKTIF' : 'UNO!'}
-            </button>
-            {oppCount === 1 && !gs.unoCalled[oppR] && !gs.winner && (
-              <button
-                type="button"
-                className="btn btn-outline"
-                style={{ minHeight: 34, padding: '4px 10px', fontSize: '0.76rem', borderColor: '#FB7185', color: '#FAF5F7' }}
-                onClick={() => {
-                  playSound('error');
-                  const next = clone();
-                  drawCards(next, oppR, 2);
-                  next.note = `${getPlayerName(activeRole)} menangkap ${getPlayerName(oppR)} lupa UNO! Penalti +2 kartu.`;
-                  commit(next);
-                }}
-              >
-                Tangkap Lupa UNO (+2)
-              </button>
-            )}
           </div>
         </div>
 
