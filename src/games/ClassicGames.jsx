@@ -63,17 +63,16 @@ export function UnoGame() {
     const next = clone();
     const card = next.hands[activeRole].splice(idx, 1)[0];
     next.discard.push(card);
-    if (next.hands[activeRole].length === 1 && !next.unoCalled[activeRole]) {
-      drawCards(next, activeRole, 2);
-      next.note = `${getPlayerName(activeRole)} lupa tekan UNO! Penalti +2 kartu.`;
-    } else {
-      next.note = `${getPlayerName(activeRole)} memainkan ${card.val}.`;
-    }
     if (next.hands[activeRole].length === 0) {
       next.winner = activeRole;
       awardPoint(activeRole, 1);
       commit(next);
       return;
+    }
+    if (next.hands[activeRole].length === 1 && !next.unoCalled[activeRole]) {
+      next.note = `${getPlayerName(activeRole)} sisa 1 kartu! Segera tekan UNO!`;
+    } else {
+      next.note = `${getPlayerName(activeRole)} memainkan ${card.val}.`;
     }
     if (card.color === 'wild') {
       next.pendingWild = card.val;
@@ -131,7 +130,7 @@ export function UnoGame() {
             <span style={{ fontSize: '0.75rem', fontWeight: 700 }}>{colorNames[gs.activeColor]}</span>
             <button
               type="button"
-              className={`btn ${gs.unoCalled[activeRole] ? 'btn-secondary' : 'btn-primary'}`}
+              className={`btn ${gs.unoCalled[activeRole] ? 'btn-secondary' : myHand.length <= 2 ? 'btn-primary turn-pulse' : 'btn-primary'}`}
               style={{ minHeight: 38, padding: '6px 14px', fontSize: '0.82rem' }}
               disabled={!!gs.winner || myHand.length > 2 || gs.unoCalled[activeRole]}
               onClick={() => {
@@ -144,6 +143,22 @@ export function UnoGame() {
             >
               {gs.unoCalled[activeRole] ? 'UNO AKTIF' : 'UNO!'}
             </button>
+            {oppCount === 1 && !gs.unoCalled[oppR] && !gs.winner && (
+              <button
+                type="button"
+                className="btn btn-outline"
+                style={{ minHeight: 34, padding: '4px 10px', fontSize: '0.76rem', borderColor: '#FB7185', color: '#FAF5F7' }}
+                onClick={() => {
+                  playSound('error');
+                  const next = clone();
+                  drawCards(next, oppR, 2);
+                  next.note = `${getPlayerName(activeRole)} menangkap ${getPlayerName(oppR)} lupa UNO! Penalti +2 kartu.`;
+                  commit(next);
+                }}
+              >
+                Tangkap Lupa UNO (+2)
+              </button>
+            )}
           </div>
         </div>
 
