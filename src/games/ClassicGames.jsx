@@ -538,28 +538,55 @@ export function DominoGame() {
   const rightEnd = gs.chain.length ? getEnds(gs.chain[gs.chain.length - 1])[1] : null;
   const fits = (t) => !gs.chain.length || t[0] === leftEnd || t[1] === leftEnd || t[0] === rightEnd || t[1] === rightEnd;
 
-  const resolveNonOverlappingPos = (chain, targetX, targetY, dir) => {
-    const sizeOf = (d) => (d === 'vertical' ? { hw: 3.4, hh: 10.5 } : { hw: 5.8, hh: 5.8 });
+  const resolveSnappedPos = (chain, targetX, targetY, dir, anchorItem) => {
+    const sizeOf = (d) => (d === 'vertical' ? { hw: 2.6, hh: 8.6 } : { hw: 4.6, hh: 4.8 });
     const cand = sizeOf(dir);
     const overlaps = (cx, cy) =>
       chain.some((item) => {
         const ix = item.x ?? 50, iy = item.y ?? 50;
         const idir = Array.isArray(item) ? 'horizontal' : (item.dir || 'horizontal');
         const other = sizeOf(idir);
-        return Math.abs(cx - ix) < (cand.hw + other.hw + 0.8) && Math.abs(cy - iy) < (cand.hh + other.hh + 0.8);
+        return Math.abs(cx - ix) < (cand.hw + other.hw - 0.1) && Math.abs(cy - iy) < (cand.hh + other.hh - 0.1);
       });
 
     const clamp = (v, min, max) => Math.max(min, Math.min(max, v));
-    const x0 = clamp(targetX, cand.hw + 2, 98 - cand.hw);
-    const y0 = clamp(targetY, cand.hh + 2, 98 - cand.hh);
+    const gap = 0.25;
+
+    if (anchorItem) {
+      const ax = anchorItem.x ?? 50, ay = anchorItem.y ?? 50;
+      const adir = Array.isArray(anchorItem) ? 'horizontal' : (anchorItem.dir || 'horizontal');
+      const aSz = sizeOf(adir);
+      const dx = targetX - ax, dy = targetY - ay;
+      const dirs = Math.abs(dx) >= Math.abs(dy)
+        ? [
+            { x: ax + (dx >= 0 ? 1 : -1) * (aSz.hw + cand.hw + gap), y: ay },
+            { x: ax, y: ay + (dy >= 0 ? 1 : -1) * (aSz.hh + cand.hh + gap) },
+            { x: ax, y: ay - (dy >= 0 ? 1 : -1) * (aSz.hh + cand.hh + gap) },
+            { x: ax - (dx >= 0 ? 1 : -1) * (aSz.hw + cand.hw + gap), y: ay }
+          ]
+        : [
+            { x: ax, y: ay + (dy >= 0 ? 1 : -1) * (aSz.hh + cand.hh + gap) },
+            { x: ax + (dx >= 0 ? 1 : -1) * (aSz.hw + cand.hw + gap), y: ay },
+            { x: ax - (dx >= 0 ? 1 : -1) * (aSz.hw + cand.hw + gap), y: ay },
+            { x: ax, y: ay - (dy >= 0 ? 1 : -1) * (aSz.hh + cand.hh + gap) }
+          ];
+
+      for (const c of dirs) {
+        const nx = clamp(c.x, cand.hw + 1.5, 98.5 - cand.hw);
+        const ny = clamp(c.y, cand.hh + 1.5, 98.5 - cand.hh);
+        if (!overlaps(nx, ny)) return { x: nx, y: ny };
+      }
+    }
+
+    const x0 = clamp(targetX, cand.hw + 1.5, 98.5 - cand.hw);
+    const y0 = clamp(targetY, cand.hh + 1.5, 98.5 - cand.hh);
     if (!overlaps(x0, y0)) return { x: x0, y: y0 };
 
-    // Spiral outward to find nearest clean non-overlapping spot
-    for (let radius = 4; radius <= 55; radius += 3) {
+    for (let radius = 3; radius <= 55; radius += 2.5) {
       for (let angle = 0; angle < 360; angle += 30) {
         const rad = (angle * Math.PI) / 180;
-        const nx = clamp(x0 + Math.cos(rad) * radius, cand.hw + 2, 98 - cand.hw);
-        const ny = clamp(y0 + Math.sin(rad) * radius, cand.hh + 2, 98 - cand.hh);
+        const nx = clamp(x0 + Math.cos(rad) * radius, cand.hw + 1.5, 98.5 - cand.hw);
+        const ny = clamp(y0 + Math.sin(rad) * radius, cand.hh + 1.5, 98.5 - cand.hh);
         if (!overlaps(nx, ny)) return { x: nx, y: ny };
       }
     }
@@ -587,8 +614,9 @@ export function DominoGame() {
 
     next.hands[activeRole].splice(i, 1);
 
+    const anchorItem = next.chain.length === 0 ? null : (side === 'left' ? next.chain[0] : next.chain[next.chain.length - 1]);
     const rawPos = coords || { x: Math.min(82, 20 + next.chain.length * 10), y: 50 };
-    const pos = resolveNonOverlappingPos(next.chain, rawPos.x, rawPos.y, dir);
+    const pos = resolveSnappedPos(next.chain, rawPos.x, rawPos.y, dir, anchorItem);
     const makePlaced = (a, b) => ({ a, b, dir, x: pos.x, y: pos.y });
     if (!next.chain.length) {
       next.chain.push(makePlaced(t[0], t[1]));
