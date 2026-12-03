@@ -569,7 +569,22 @@ export function DominoGame() {
   const playTile = (i, side = 'auto', dir = orientation, coords = null) => {
     const next = JSON.parse(JSON.stringify(gs));
     const t = next.hands[activeRole][i];
-    if (!t || !fits(t)) return;
+    if (!t || !fits(t)) return false;
+
+    // Validate side if chain already exists
+    if (next.chain.length > 0) {
+      if (side === 'left' && t[0] !== leftEnd && t[1] !== leftEnd) {
+        next.note = `Balak ${t[0]}|${t[1]} tidak cocok dengan Ujung 1 (${leftEnd}). Kartu dikembalikan ke tangan.`;
+        commit(next);
+        return false;
+      }
+      if (side === 'right' && t[0] !== rightEnd && t[1] !== rightEnd) {
+        next.note = `Balak ${t[0]}|${t[1]} tidak cocok dengan Ujung 2 (${rightEnd}). Kartu dikembalikan ke tangan.`;
+        commit(next);
+        return false;
+      }
+    }
+
     next.hands[activeRole].splice(i, 1);
 
     const rawPos = coords || { x: Math.min(82, 20 + next.chain.length * 10), y: 50 };
@@ -577,10 +592,10 @@ export function DominoGame() {
     const makePlaced = (a, b) => ({ a, b, dir, x: pos.x, y: pos.y });
     if (!next.chain.length) {
       next.chain.push(makePlaced(t[0], t[1]));
-    } else if (side === 'left' && (t[0] === leftEnd || t[1] === leftEnd)) {
+    } else if (side === 'left') {
       const pair = t[1] === leftEnd ? t : [t[1], t[0]];
       next.chain.unshift(makePlaced(pair[0], pair[1]));
-    } else if (side === 'right' && (t[0] === rightEnd || t[1] === rightEnd)) {
+    } else if (side === 'right') {
       const pair = t[0] === rightEnd ? t : [t[1], t[0]];
       next.chain.push(makePlaced(pair[0], pair[1]));
     } else if (t[1] === leftEnd) {
@@ -594,9 +609,11 @@ export function DominoGame() {
     }
 
     next.passes = 0;
+    next.note = `${getPlayerName(activeRole)} meletakkan balak ${t[0]}|${t[1]}.`;
     if (next.hands[activeRole].length === 0) { next.winner = activeRole; awardPoint(activeRole, 1); }
     else next.turn = oppR;
     commit(next);
+    return true;
   };
 
   useEffect(() => {
@@ -614,14 +631,23 @@ export function DominoGame() {
         const rect = boardRef.current.getBoundingClientRect();
         const xPct = Math.max(8, Math.min(92, ((e.clientX - rect.left) / rect.width) * 100));
         const yPct = Math.max(12, Math.min(88, ((e.clientY - rect.top) / rect.height) * 100));
-        // Determine closest open end (first tile vs last tile)
         let side = 'auto';
-        if (gs.chain.length > 0) {
+        if (gs.chain.length === 1) {
+          const only = gs.chain[0];
+          const ox = only.x ?? 50;
+          side = xPct < ox ? 'left' : 'right';
+        } else if (gs.chain.length > 1) {
           const first = gs.chain[0], last = gs.chain[gs.chain.length - 1];
           const fx = first.x ?? 30, fy = first.y ?? 50;
           const lx = last.x ?? 70, ly = last.y ?? 50;
           const dFirst = Math.hypot(xPct - fx, yPct - fy);
           const dLast = Math.hypot(xPct - lx, yPct - ly);
+          // Reject drop if too far from both ends -> returns to hand
+          if (Math.min(dFirst, dLast) > 36) {
+            commit({ ...gs, note: 'Taruh balak lebih dekat ke salah satu ujung rantai! Kartu dikembalikan ke tangan.' });
+            setDragState(null);
+            return;
+          }
           side = dFirst <= dLast ? 'left' : 'right';
         }
         playTile(dragState.idx, side, orientation, { x: xPct, y: yPct });
