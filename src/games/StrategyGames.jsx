@@ -1,4 +1,5 @@
 import React, { useState } from 'react';
+import { StoneIcon, RpsIcon } from '../components/TabletopVisuals';
 import { useGameBridge, GameHeader } from './gameHelpers';
 
 // 11. TIC-TAC-TOE
@@ -24,8 +25,17 @@ export function TicTacToeGame() {
       <div className="g-center">
         <div className="g-board-grid" style={{ gridTemplateColumns: 'repeat(3,clamp(68px,22vw,88px))' }}>
           {gs.board.map((v, i) => (
-            <button key={i} type="button" className="g-cell-btn" style={{ aspectRatio: '1', height: 'auto', fontSize: '1.8rem', color: v === 'host' ? 'var(--primary)' : 'var(--secondary)' }} disabled={!!v || !isMyTurn || !!gs.winner} onClick={() => play(i)}>
-              {v && <span className="anim-pop">{v === 'host' ? 'X' : 'O'}</span>}
+            <button key={i} type="button" className="g-cell-btn" style={{ aspectRatio: '1', height: 'auto' }} disabled={!!v || !isMyTurn || !!gs.winner} onClick={() => play(i)}>
+              {v === 'host' && (
+                <svg width="38" height="38" viewBox="0 0 24 24" className="anim-pop" aria-hidden="true">
+                  <path d="M5 5l14 14M19 5L5 19" stroke="var(--primary)" strokeWidth="3.2" strokeLinecap="round" />
+                </svg>
+              )}
+              {v === 'guest' && (
+                <svg width="38" height="38" viewBox="0 0 24 24" className="anim-pop" aria-hidden="true">
+                  <circle cx="12" cy="12" r="7.5" fill="none" stroke="var(--secondary)" strokeWidth="3.2" />
+                </svg>
+              )}
             </button>
           ))}
         </div>
@@ -322,7 +332,7 @@ export function NimGame() {
         {gs.piles.map((count, pIdx) => (
           <div key={pIdx} style={{ display: 'flex', alignItems: 'center', gap: 10, flexWrap: 'wrap', justifyContent: 'center' }}>
             <span className="form-label" style={{ minWidth: 70 }}>Baris {pIdx + 1}:</span>
-            {count > 0 ? Array.from({ length: count }, (_, k) => <span key={k} style={{ width: 22, height: 22, borderRadius: '50%', background: 'var(--accent)', display: 'inline-block' }} />) : <span className="muted-note" style={{ margin: 0 }}>Kosong</span>}
+            {count > 0 ? Array.from({ length: count }, (_, k) => <StoneIcon key={k} size={24} />) : <span className="muted-note" style={{ margin: 0 }}>Kosong</span>}
             {count > 0 && isMyTurn && !gs.winner && [1,2,3].filter((n) => n <= count).map((n) => <button key={n} type="button" className="btn btn-outline" onClick={() => take(pIdx, n)}>Ambil {n}</button>)}
           </div>
         ))}
@@ -377,7 +387,12 @@ export function MastermindGame() {
             <div key={idx} style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', padding: '8px 12px', background: 'var(--surface-subtle)', borderRadius: 8 }}>
               <span className="muted-note" style={{ margin: 0, fontSize: '0.8rem' }}>{getPlayerName(g.by)}</span>
               <div style={{ display: 'flex', gap: 6 }}>{g.code.map((id, k) => <span key={k} style={{ width: 22, height: 22, borderRadius: '50%', background: hexOf(id), display: 'inline-block' }} />)}</div>
-              <strong>Hitam: {g.exact} | Putih: {g.partial}</strong>
+              <div style={{ display: 'grid', gridTemplateColumns: '10px 10px', gap: 3 }} title={`Tepat: ${g.exact}, Salah posisi: ${g.partial}`}>
+                {[0, 1, 2, 3].map((pIdx) => {
+                  const bg = pIdx < g.exact ? '#111111' : pIdx < g.exact + g.partial ? '#FFFFFF' : 'rgba(255,255,255,0.12)';
+                  return <span key={pIdx} style={{ width: 10, height: 10, borderRadius: '50%', background: bg, border: '1px solid rgba(255,255,255,0.35)' }} />;
+                })}
+              </div>
             </div>
           ))}
         </div>
@@ -411,7 +426,12 @@ export function RpsGame() {
       <GameHeader gs={gs} isMyTurn={true} getPlayerName={getPlayerName} customStatus={`Ronde ${gs.round} | ${getPlayerName('host')} ${gs.roundScores.host} - ${gs.roundScores.guest} ${getPlayerName('guest')}`} />
       <div className="g-center">
         <div style={{ display: 'flex', gap: 10, flexWrap: 'wrap' }}>
-          {['Batu', 'Gunting', 'Kertas'].map((opt) => <button key={opt} type="button" className={`btn ${gs.picks[activeRole] === opt ? 'btn-primary' : 'btn-outline'}`} disabled={!!gs.picks[activeRole] || !!gs.winner} onClick={() => pick(opt)}>{opt}</button>)}
+          {['Batu', 'Gunting', 'Kertas'].map((opt) => (
+            <button key={opt} type="button" className={`btn ${gs.picks[activeRole] === opt ? 'btn-primary' : 'btn-outline'}`} disabled={!!gs.picks[activeRole] || !!gs.winner} onClick={() => pick(opt)}>
+              <RpsIcon type={opt} size={20} />
+              <span>{opt}</span>
+            </button>
+          ))}
         </div>
         {both ? (
           <div className="parlor-card">

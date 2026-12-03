@@ -1,7 +1,7 @@
 import React, { useState, useRef, useEffect } from 'react';
 import BeIcon from '../components/BeIcon';
 import ChessPiece from '../components/ChessPiece';
-import { UnoCard, UnoCardBack, DiceFace, SuitCard, DominoTile } from '../components/TabletopVisuals';
+import { UnoCard, UnoCardBack, DiceFace, SuitCard, DominoTile, ShellIcon } from '../components/TabletopVisuals';
 import { shuffle, useGameBridge, GameHeader } from './gameHelpers';
 
 // 1. UNO KARTU (Reference-matched Tabletop Layout)
@@ -252,10 +252,28 @@ function isKingInCheck(board, side) {
   return false;
 }
 
+function getLegalChessMoves(board, r, c) {
+  const p = board[r][c];
+  if (!p) return [];
+  return getChessMoves(board, r, c).filter(([nr, nc]) => {
+    const sim = board.map((row) => row.slice());
+    sim[nr][nc] = p;
+    sim[r][c] = null;
+    return !isKingInCheck(sim, p.s);
+  });
+}
+
+function hasAnyLegalChessMove(board, side) {
+  for (let r = 0; r < 8; r++) for (let c = 0; c < 8; c++) {
+    if (board[r][c]?.s === side && getLegalChessMoves(board, r, c).length > 0) return true;
+  }
+  return false;
+}
+
 export function ChessGame() {
   const { gs, isMyTurn, getPlayerName, commit, awardPoint } = useGameBridge(initChess);
   const [selected, setSelected] = useState(null);
-  const legal = selected ? getChessMoves(gs.board, selected[0], selected[1]) : [];
+  const legal = selected ? getLegalChessMoves(gs.board, selected[0], selected[1]) : [];
   const isLegal = (r, c) => legal.some(([mr, mc]) => mr === r && mc === c);
 
   const onSquare = (r, c) => {
@@ -273,16 +291,24 @@ export function ChessGame() {
       next.lastMove = [[sr, sc], [r, c]];
       if (piece.t === 'P' && (r === 0 || r === 7)) piece.t = 'Q';
       setSelected(null);
-      if (target && target.t === 'K') {
-        next.winner = next.turn;
-        next.inCheck = false;
-        next.note = `Raja ${getPlayerName(target.s)} tertangkap!`;
-        awardPoint(next.turn, 1);
+
+      const opp = next.turn === 'host' ? 'guest' : 'host';
+      const oppInCheck = isKingInCheck(next.board, opp);
+      const oppHasMoves = hasAnyLegalChessMove(next.board, opp);
+      next.inCheck = oppInCheck;
+
+      if (!oppHasMoves) {
+        if (oppInCheck) {
+          next.winner = next.turn;
+          next.note = `SKAKMAT! ${getPlayerName(next.turn)} menang!`;
+          awardPoint(next.turn, 1);
+        } else {
+          next.winner = 'draw';
+          next.note = 'Remis (Stalemate)! Tidak ada langkah legal tersisa.';
+        }
       } else {
-        const opp = next.turn === 'host' ? 'guest' : 'host';
         next.turn = opp;
-        next.inCheck = isKingInCheck(next.board, opp);
-        next.note = next.inCheck ? `SKAK! Raja ${getPlayerName(opp)} dalam ancaman!` : 'Giliran berjalan.';
+        next.note = oppInCheck ? `SKAK! Raja ${getPlayerName(opp)} dalam ancaman!` : 'Giliran berjalan.';
       }
       commit(next);
       return;
@@ -372,8 +398,16 @@ export function CheckersGame() {
       const piece = next.board[sr][sc];
       next.board[r][c] = piece;
       next.board[sr][sc] = null;
-      if (leg.cap) next.board[leg.cap[0]][leg.cap[1]] = null;
-      if ((piece.s === 'host' && r === 0) || (piece.s === 'guest' && r === 7)) piece.k = true;
+      if (leg.cap) {
+        next.board[leg.cap[0]][leg.cap[1]] = null;
+        const moreJumps = getCheckerMoves(next.board, r, c).filter((m) => m.cap);
+        if (moreJumps.length > 0) {
+          setSelected([r, c]);
+          next.note = `${getPlayerName(next.turn)} melompat lagi!`;
+          commit(next);
+          return;
+        }
+      }
       setSelected(null);
       const opp = next.turn === 'host' ? 'guest' : 'host';
       const oppHasPiece = next.board.flat().some((x) => x && x.s === opp);
@@ -443,21 +477,43 @@ export function MancalaGame() {
     } else if (idx !== myStore) next.turn = myR === 'host' ? 'guest' : 'host';
     commit(next);
   };
+  const renderShellCluster = (count, size = 12, maxShown = 9) => {
+    const shown = Math.min(count, maxShown);
+    return (
+      <div style={{ display: 'flex', flexWrap: 'wrap', gap: 2, justifyContent: 'center', alignItems: 'center', padding: 2 }} title={`${count} kerang`}>
+        {Array.from({ length: shown }, (_, idx) => (
+          <ShellIcon key={idx} size={size} color={idx % 2 === 0 ? '#FAF5F7' : '#FDE68A'} />
+        ))}
+        {count > maxShown && <span style={{ fontSize: '0.68rem', fontWeight: 700, opacity: 0.85 }}>+{count - maxShown}</span>}
+      </div>
+    );
+  };
+
   return (
     <>
       <GameHeader gs={gs} isMyTurn={isMyTurn} getPlayerName={getPlayerName} />
       <div className="g-center" style={{ overflowX: 'auto', maxWidth: '100%' }}>
-        <div style={{ display: 'grid', gridTemplateColumns: '68px repeat(6,minmax(44px,58px)) 68px', gap: 8, alignItems: 'center', padding: 12, background: 'var(--surface-subtle)', borderRadius: 14, border: '1px solid var(--border)' }}>
-          <div style={{ gridRow: '1/3', textAlign: 'center', padding: '12px 6px', background: 'var(--surface)', border: '2px solid var(--secondary)', borderRadius: 10 }}>
-            <div style={{ fontSize: '0.7rem' }}>{getPlayerName('guest')}</div>
-            <strong style={{ fontSize: '1.3rem' }}>{gs.pits[13]}</strong>
+        <div style={{ display: 'grid', gridTemplateColumns: '76px repeat(6,minmax(48px,64px)) 76px', gap: 8, alignItems: 'center', padding: 14, background: 'var(--surface-subtle)', borderRadius: 18, border: '2px solid var(--border)' }}>
+          <div style={{ gridRow: '1/3', minHeight: 118, textAlign: 'center', padding: '10px 6px', background: 'var(--surface)', border: '2px solid var(--secondary)', borderRadius: 14, display: 'flex', flexDirection: 'column', justifyContent: 'space-between', alignItems: 'center' }}>
+            <div style={{ fontSize: '0.72rem', fontWeight: 700 }}>{getPlayerName('guest')}</div>
+            {renderShellCluster(gs.pits[13], 11, 12)}
+            <span style={{ fontSize: '0.72rem', opacity: 0.75 }}>{gs.pits[13]} kerang</span>
           </div>
-          {[12,11,10,9,8,7].map((i) => <button key={i} type="button" className="g-cell-btn" style={{ borderRadius: '50%' }} disabled={!canClick(i)} onClick={() => sow(i)}>{gs.pits[i]}</button>)}
-          <div style={{ gridRow: '1/3', gridColumn: 8, textAlign: 'center', padding: '12px 6px', background: 'var(--surface)', border: '2px solid var(--primary)', borderRadius: 10 }}>
-            <div style={{ fontSize: '0.7rem' }}>{getPlayerName('host')}</div>
-            <strong style={{ fontSize: '1.3rem' }}>{gs.pits[6]}</strong>
+          {[12,11,10,9,8,7].map((i) => (
+            <button key={i} type="button" className="g-cell-btn" style={{ borderRadius: '50%', minHeight: 56, padding: 4 }} disabled={!canClick(i)} onClick={() => sow(i)} aria-label={`Lubang ${i + 1}: ${gs.pits[i]} kerang`}>
+              {renderShellCluster(gs.pits[i], 11, 8)}
+            </button>
+          ))}
+          <div style={{ gridRow: '1/3', gridColumn: 8, minHeight: 118, textAlign: 'center', padding: '10px 6px', background: 'var(--surface)', border: '2px solid var(--primary)', borderRadius: 14, display: 'flex', flexDirection: 'column', justifyContent: 'space-between', alignItems: 'center' }}>
+            <div style={{ fontSize: '0.72rem', fontWeight: 700 }}>{getPlayerName('host')}</div>
+            {renderShellCluster(gs.pits[6], 11, 12)}
+            <span style={{ fontSize: '0.72rem', opacity: 0.75 }}>{gs.pits[6]} kerang</span>
           </div>
-          {[0,1,2,3,4,5].map((i) => <button key={i} type="button" className="g-cell-btn" style={{ borderRadius: '50%' }} disabled={!canClick(i)} onClick={() => sow(i)}>{gs.pits[i]}</button>)}
+          {[0,1,2,3,4,5].map((i) => (
+            <button key={i} type="button" className="g-cell-btn" style={{ borderRadius: '50%', minHeight: 56, padding: 4 }} disabled={!canClick(i)} onClick={() => sow(i)} aria-label={`Lubang ${i + 1}: ${gs.pits[i]} kerang`}>
+              {renderShellCluster(gs.pits[i], 11, 8)}
+            </button>
+          ))}
         </div>
       </div>
     </>

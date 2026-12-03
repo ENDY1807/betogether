@@ -143,3 +143,57 @@ export function DominoTile({ a, b, orientation = 'horizontal', onClick, onPointe
     </Tag>
   );
 }
+
+
+// Congklak / Mancala Seashell SVG Icon
+export function ShellIcon({ size = 14, color = '#FAF5F7' }) {
+  return (
+    <svg width={size} height={size} viewBox="0 0 24 24" aria-hidden="true" style={{ display: 'block', flexShrink: 0 }}>
+      <path
+        d="M12 3C7 3 3 7.5 3 13c0 3.5 3.5 7 9 7s9-3.5 9-7c0-5.5-4-10-9-10z"
+        fill={color}
+        stroke="#2A2026"
+        strokeWidth="1.5"
+      />
+      <path d="M12 4v15M8 5.5L11 19M16 5.5L13 19" stroke="#2A2026" strokeWidth="1" opacity="0.65" />
+    </svg>
+  );
+}
+
+// Nim Stone SVG Icon
+export function StoneIcon({ size = 22 }) {
+  return (
+    <svg width={size} height={size} viewBox="0 0 24 24" aria-hidden="true" className="anim-pop">
+      <ellipse cx="12" cy="13" rx="9" ry="7" fill="#C69254" stroke="#2A2026" strokeWidth="1.5" />
+      <ellipse cx="9.5" cy="10.5" rx="3.5" ry="2" fill="#FDE68A" opacity="0.6" />
+    </svg>
+  );
+}
+
+// Rock-Paper-Scissors SVG Icons
+export function RpsIcon({ type, size = 22 }) {
+  if (type === 'Batu') {
+    return (
+      <svg width={size} height={size} viewBox="0 0 24 24" fill="currentColor" aria-hidden="true">
+        <path d="M12 3a8.5 8.5 0 0 0-8.5 8.5c0 4.5 3.5 8.5 8.5 8.5s8.5-3.5 8.5-8C20.5 7 16.5 3 12 3z" opacity="0.9" />
+      </svg>
+    );
+  }
+  if (type === 'Gunting') {
+    return (
+      <svg width={size} height={size} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+        <circle cx="6" cy="6" r="3" />
+        <circle cx="6" cy="18" r="3" />
+        <line x1="20" y1="4" x2="8.12" y2="15.88" />
+        <line x1="14.47" y1="14.48" x2="20" y2="20" />
+        <line x1="8.12" y1="8.12" x2="12" y2="12" />
+      </svg>
+    );
+  }
+  return (
+    <svg width={size} height={size} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+      <path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z" />
+      <polyline points="14 2 14 8 20 8" />
+    </svg>
+  );
+}
