@@ -30,9 +30,14 @@ export function RoomProvider({ children }) {
   const [chatMessages, setChatMessages] = useState([]);
   const [unreadChat, setUnreadChat] = useState(0);
   const [chatOpen, setChatOpen] = useState(false);
+  const [micOn, setMicOn] = useState(false);
+  const [partnerMic, setPartnerMic] = useState(false);
 
   const peerRef = useRef(null);
   const connRef = useRef(null);
+  const mediaCallRef = useRef(null);
+  const localStreamRef = useRef(null);
+  const remoteAudioRef = useRef(null);
   const roomRef = useRef(null);
   const roleRef = useRef(null);
   const modeRef = useRef('remote');
@@ -54,7 +59,43 @@ export function RoomProvider({ children }) {
     }
   }, []);
 
+  const stopMicTracks = useCallback(() => {
+    if (mediaCallRef.current) {
+      try { mediaCallRef.current.close(); } catch {}
+      mediaCallRef.current = null;
+    }
+    if (localStreamRef.current) {
+      localStreamRef.current.getTracks().forEach((t) => {
+        try { t.stop(); } catch {}
+      });
+      localStreamRef.current = null;
+    }
+    setMicOn(false);
+  }, []);
+
+  const attachRemoteAudio = useCallback((stream) => {
+    if (remoteAudioRef.current) {
+      remoteAudioRef.current.srcObject = stream;
+      remoteAudioRef.current.play().catch(() => {});
+    }
+  }, []);
+
+  const setupPeerCallHandler = useCallback((peer) => {
+    peer.on('call', (incoming) => {
+      mediaCallRef.current = incoming;
+      incoming.answer(localStreamRef.current || undefined);
+      incoming.on('stream', (remoteStream) => {
+        attachRemoteAudio(remoteStream);
+      });
+      incoming.on('close', () => {
+        setPartnerMic(false);
+      });
+    });
+  }, [attachRemoteAudio]);
+
   const destroyPeer = useCallback(() => {
+    stopMicTracks();
+    setPartnerMic(false);
     if (connRef.current) {
       try { connRef.current.close(); } catch {}
       connRef.current = null;
@@ -63,7 +104,7 @@ export function RoomProvider({ children }) {
       try { peerRef.current.destroy(); } catch {}
       peerRef.current = null;
     }
-  }, []);
+  }, [stopMicTracks]);
 
   const handleIncomingData = useCallback((msg, conn) => {
     if (!msg || typeof msg !== 'object') return;
@@ -117,6 +158,11 @@ export function RoomProvider({ children }) {
       if (!chatOpenRef.current && msg.fromRole !== roleRef.current) {
         setUnreadChat((u) => u + 1);
       }
+      return;
+    }
+
+    if (msg.type === 'mic_status') {
+      setPartnerMic(Boolean(msg.active));
     }
   }, []);
 
@@ -131,6 +177,7 @@ export function RoomProvider({ children }) {
 
     const peer = new Peer(`bt-${code}`, { config: ICE_CONFIG });
     peerRef.current = peer;
+    setupPeerCallHandler(peer);
 
     peer.on('open', () => {
       setRole('host');
@@ -195,6 +242,7 @@ export function RoomProvider({ children }) {
 
     const peer = new Peer({ config: ICE_CONFIG });
     peerRef.current = peer;
+    setupPeerCallHandler(peer);
 
     peer.on('open', () => {
       setRole('guest');
@@ -325,6 +373,36 @@ export function RoomProvider({ children }) {
     sendOverPeer(msg);
   }, [sendOverPeer]);
 
+  const toggleMic = useCallback(async () => {
+    if (modeRef.current !== 'remote' || !peerRef.current) return;
+    if (micOn) {
+      stopMicTracks();
+      sendOverPeer({ type: 'mic_status', active: false });
+      return;
+    }
+    if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) {
+      setAlert('Browser ini tidak mendukung akses mikrofon (memerlukan HTTPS).');
+      return;
+    }
+    try {
+      const stream = await navigator.mediaDevices.getUserMedia({ audio: true });
+      localStreamRef.current = stream;
+      setMicOn(true);
+      const cur = roomRef.current;
+      const targetId = roleRef.current === 'host' ? cur?.guest?.id : cur?.host?.id;
+      if (targetId) {
+        const call = peerRef.current.call(targetId, stream);
+        if (call) {
+          mediaCallRef.current = call;
+          call.on('stream', (remoteStream) => attachRemoteAudio(remoteStream));
+        }
+      }
+      sendOverPeer({ type: 'mic_status', active: true });
+    } catch {
+      setAlert('Izin mikrofon ditolak. Aktifkan izin mikrofon di browser untuk mengobrol.');
+    }
+  }, [micOn, stopMicTracks, sendOverPeer, attachRemoteAudio]);
+
   const leaveRoom = useCallback(() => {
     manualLeaveRef.current = true;
     destroyPeer();
@@ -356,6 +434,7 @@ export function RoomProvider({ children }) {
       createRoom, joinRoom, startLocalMode, selectGame, leaveRoom,
       syncGameState, awardPoint, emitGameEvent, subscribeEvents,
       chatMessages, sendChat, unreadChat, chatOpen, setChatOpen,
+      micOn, partnerMic, toggleMic, remoteAudioRef,
       isHost, isLocal, getPlayerName
     }}>
       {children}

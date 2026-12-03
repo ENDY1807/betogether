@@ -10,7 +10,8 @@ function AppShell() {
   const {
     room, mode, connected, alert, setAlert,
     leaveRoom, getPlayerName,
-    chatOpen, setChatOpen, unreadChat
+    chatOpen, setChatOpen, unreadChat,
+    micOn, partnerMic, toggleMic, remoteAudioRef
   } = useRoom();
 
   const [theme, setTheme] = useState(() => localStorage.getItem('betogether_theme') || 'dark');
@@ -74,17 +75,30 @@ function AppShell() {
             )}
 
             {room && mode === 'remote' && (
-              <button
-                type="button"
-                className="btn btn-ghost"
-                aria-label="Buka obrolan room"
-                aria-expanded={chatOpen}
-                onClick={() => setChatOpen(!chatOpen)}
-              >
-                <BeIcon name="chat" />
-                <span className="btn-label-hide-sm">Obrolan</span>
-                {unreadChat > 0 && <span className="unread-badge">{unreadChat}</span>}
-              </button>
+              <>
+                <button
+                  type="button"
+                  className={`btn ${micOn ? 'btn-primary' : 'btn-ghost'}`}
+                  aria-label={micOn ? 'Matikan mikrofon' : 'Nyalakan mikrofon untuk ngobrol'}
+                  aria-pressed={micOn}
+                  onClick={toggleMic}
+                  title={partnerMic ? 'Mikrofon pasangan aktif' : 'Obrolan suara'}
+                >
+                  <BeIcon name={micOn ? 'mic' : 'micOff'} />
+                  <span className="btn-label-hide-sm">{micOn ? 'Mic Aktif' : 'Mic'}</span>
+                </button>
+                <button
+                  type="button"
+                  className="btn btn-ghost"
+                  aria-label="Buka obrolan room"
+                  aria-expanded={chatOpen}
+                  onClick={() => setChatOpen(!chatOpen)}
+                >
+                  <BeIcon name="chat" />
+                  <span className="btn-label-hide-sm">Obrolan</span>
+                  {unreadChat > 0 && <span className="unread-badge">{unreadChat}</span>}
+                </button>
+              </>
             )}
 
             <button
@@ -119,6 +133,7 @@ function AppShell() {
       </main>
 
       <ChatDrawer />
+      <audio ref={remoteAudioRef} autoPlay playsInline style={{ display: 'none' }} />
     </>
   );
 }
