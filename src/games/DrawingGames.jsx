@@ -370,7 +370,7 @@ export function FinishDoodleGame() {
   );
 }
 
-// 29. COLOR MATCH
+// 29. COLOR MATCH (8s Memorize -> Colored RGB Sliders -> Partner & Target % Match Reveal)
 export const initColorMatch = () => ({
   target: [Math.floor(Math.random() * 220) + 20, Math.floor(Math.random() * 220) + 20, Math.floor(Math.random() * 220) + 20],
   submissions: { host: null, guest: null }, turn: 'host', winner: null
@@ -378,34 +378,126 @@ export const initColorMatch = () => ({
 export function ColorMatchGame() {
   const { gs, activeRole, isLocal, getPlayerName, commit, awardPoint } = useGameBridge(initColorMatch);
   const [rgb, setRgb] = useState([128, 128, 128]);
+  const [memSec, setMemSec] = useState(8);
+
+  useEffect(() => {
+    setMemSec(8);
+    setRgb([128, 128, 128]);
+  }, [gs.target[0], gs.target[1], gs.target[2]]);
+
+  useEffect(() => {
+    if (memSec <= 0 || gs.winner) return;
+    const t = setTimeout(() => setMemSec((s) => Math.max(0, s - 1)), 1000);
+    return () => clearTimeout(t);
+  }, [memSec, gs.winner]);
+
+  const matchPct = (a) => {
+    if (!a) return 0;
+    const dist = Math.hypot(a[0] - gs.target[0], a[1] - gs.target[1], a[2] - gs.target[2]);
+    return Math.max(0, Math.round((1 - dist / 441.67) * 100));
+  };
+
   const lock = () => {
     const next = JSON.parse(JSON.stringify(gs));
     next.submissions[activeRole] = rgb;
     if (isLocal && !next.submissions.guest) next.turn = 'guest';
     else if (next.submissions.host && next.submissions.guest) {
-      const dist = (a) => Math.hypot(a[0] - next.target[0], a[1] - next.target[1], a[2] - next.target[2]);
-      const dh = dist(next.submissions.host), dg = dist(next.submissions.guest);
-      next.winner = dh < dg ? 'host' : dg < dh ? 'guest' : 'draw';
+      const ph = matchPct(next.submissions.host);
+      const pg = matchPct(next.submissions.guest);
+      next.winner = ph > pg ? 'host' : pg > ph ? 'guest' : 'draw';
       if (next.winner !== 'draw') awardPoint(next.winner, 1);
     }
     commit(next);
   };
+
+  const both = Boolean(gs.submissions.host && gs.submissions.guest);
+  const memorizing = memSec > 0 && !both;
+
+  const sliderConfigs = [
+    { label: 'Merah (R)', idx: 0, grad: 'linear-gradient(90deg, #18181B, #DC2626)' },
+    { label: 'Hijau (G)', idx: 1, grad: 'linear-gradient(90deg, #18181B, #16A34A)' },
+    { label: 'Biru (B)', idx: 2, grad: 'linear-gradient(90deg, #18181B, #2563EB)' }
+  ];
+
   return (
     <>
-      <GameHeader gs={gs} isMyTurn={true} getPlayerName={getPlayerName} customStatus={gs.winner ? `Pemenang: ${getPlayerName(gs.winner)}` : 'Racik Warna Mendekati Target'} />
+      <GameHeader
+        gs={gs}
+        isMyTurn={true}
+        getPlayerName={getPlayerName}
+        customStatus={
+          both
+            ? (gs.winner === 'draw' ? 'Seri!' : `Paling Cocok: ${getPlayerName(gs.winner)}`)
+            : memorizing
+              ? `Hafalkan Warna Target! (${memSec} detik)`
+              : 'Sekarang Racik Warna dari Ingatanmu!'
+        }
+      />
       <div className="g-center">
-        <div style={{ display: 'flex', gap: 20, alignItems: 'center', flexWrap: 'wrap', justifyContent: 'center' }}>
-          <div style={{ textAlign: 'center' }}><div style={{ width: 110, height: 110, borderRadius: 12, background: `rgb(${gs.target.join(',')})`, border: '2px solid var(--border)' }} /><span className="form-label">Target</span></div>
-          <div style={{ textAlign: 'center' }}><div style={{ width: 110, height: 110, borderRadius: 12, background: `rgb(${rgb.join(',')})`, border: '2px solid var(--border)' }} /><span className="form-label">Racikanmu</span></div>
-        </div>
-        {!gs.submissions[activeRole] ? (
-          <div style={{ width: '100%', maxWidth: 360, display: 'flex', flexDirection: 'column', gap: 8 }}>
-            {['Merah (R)', 'Hijau (G)', 'Biru (B)'].map((lbl, idx) => (
-              <label key={lbl} className="form-label">{lbl}: <input type="range" min={0} max={255} value={rgb[idx]} style={{ width: '100%' }} onChange={(e) => { const c = rgb.slice(); c[idx] = Number(e.target.value); setRgb(c); }} /></label>
+        {both ? (
+          <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit,minmax(140px,1fr))', gap: 16, width: '100%', maxWidth: 540, textAlign: 'center' }}>
+            <div className="parlor-card" style={{ padding: 14 }}>
+              <div style={{ width: 92, height: 92, margin: '0 auto 8px', borderRadius: 12, background: `rgb(${gs.target.join(',')})`, border: '2px solid var(--border)' }} />
+              <strong>Warna Target</strong>
+            </div>
+            {['host', 'guest'].map((r) => (
+              <div key={r} className="parlor-card" style={{ padding: 14, borderColor: gs.winner === r ? 'var(--secondary)' : 'var(--border)' }}>
+                <div style={{ width: 92, height: 92, margin: '0 auto 8px', borderRadius: 12, background: `rgb(${gs.submissions[r].join(',')})`, border: '2px solid var(--border)' }} />
+                <strong>{getPlayerName(r)}</strong>
+                <div style={{ fontFamily: 'var(--font-mono)', fontSize: '1.15rem', fontWeight: 800, color: 'var(--secondary)', marginTop: 4 }}>
+                  {matchPct(gs.submissions[r])}% Cocok
+                </div>
+              </div>
             ))}
-            <button type="button" className="btn btn-primary" onClick={lock}>Kunci Warna</button>
           </div>
-        ) : <p className="muted-note">Warna {getPlayerName(activeRole)} sudah dikunci.</p>}
+        ) : (
+          <>
+            <div style={{ display: 'flex', gap: 24, alignItems: 'center', flexWrap: 'wrap', justifyContent: 'center' }}>
+              <div style={{ textAlign: 'center' }}>
+                <div style={{ width: 116, height: 116, borderRadius: 14, background: memorizing ? `rgb(${gs.target.join(',')})` : 'var(--surface-subtle)', border: '2px solid var(--border)', display: 'flex', alignItems: 'center', justifyContent: 'center', fontSize: '1.8rem', fontWeight: 800 }}>
+                  {memorizing ? '' : '?'}
+                </div>
+                <span className="form-label">{memorizing ? `Target (${memSec}s)` : 'Target Disembunyikan'}</span>
+              </div>
+              {!memorizing && (
+                <div style={{ textAlign: 'center' }}>
+                  <div style={{ width: 116, height: 116, borderRadius: 14, background: `rgb(${rgb.join(',')})`, border: '2px solid var(--border)' }} />
+                  <span className="form-label">Racikanmu</span>
+                </div>
+              )}
+            </div>
+
+            {!memorizing && !gs.submissions[activeRole] && (
+              <div style={{ width: '100%', maxWidth: 380, display: 'flex', flexDirection: 'column', gap: 12 }}>
+                {sliderConfigs.map(({ label, idx, grad }) => (
+                  <div key={label} style={{ display: 'flex', flexDirection: 'column', gap: 6 }}>
+                    <div style={{ display: 'flex', justifyContent: 'space-between', fontSize: '0.86rem', fontWeight: 600 }}>
+                      <span>{label}</span>
+                      <span style={{ fontFamily: 'var(--font-mono)' }}>{rgb[idx]}</span>
+                    </div>
+                    <input
+                      type="range"
+                      min={0}
+                      max={255}
+                      value={rgb[idx]}
+                      className="rgb-slider"
+                      style={{ background: grad }}
+                      onChange={(e) => {
+                        const c = rgb.slice();
+                        c[idx] = Number(e.target.value);
+                        setRgb(c);
+                      }}
+                    />
+                  </div>
+                ))}
+                <button type="button" className="btn btn-primary" onClick={lock}>Kunci Warna</button>
+              </div>
+            )}
+            {!memorizing && gs.submissions[activeRole] && (
+              <p className="muted-note">Warna {getPlayerName(activeRole)} sudah dikunci. Menunggu pasangan...</p>
+            )}
+          </>
+        )}
       </div>
     </>
   );

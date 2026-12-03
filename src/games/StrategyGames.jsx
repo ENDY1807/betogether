@@ -1,5 +1,5 @@
 import React, { useState } from 'react';
-import { StoneIcon, RpsIcon } from '../components/TabletopVisuals';
+import { StoneIcon, RpsIcon, ShipIcon } from '../components/TabletopVisuals';
 import { useGameBridge, GameHeader } from './gameHelpers';
 
 // 11. TIC-TAC-TOE
@@ -153,12 +153,12 @@ export function BattleshipGame() {
             {Array.from({ length: 36 }, (_, i) => {
               const has = myShips.includes(i);
               return (
-                <button key={i} type="button" className="g-cell-btn" style={{ background: has ? 'var(--secondary)' : 'var(--surface)', color: '#fff' }} disabled={myShips.length >= 5 && !has} onClick={() => {
+                <button key={i} type="button" className="g-cell-btn" style={{ background: has ? 'var(--secondary)' : 'var(--surface)', color: has ? '#141013' : 'inherit' }} disabled={myShips.length >= 5 && !has} onClick={() => {
                   const next = JSON.parse(JSON.stringify(gs));
                   const idx = next.ships[activeRole].indexOf(i);
                   if (idx >= 0) next.ships[activeRole].splice(idx, 1); else next.ships[activeRole].push(i);
                   commit(next);
-                }}>{has ? 'K' : ''}</button>
+                }}>{has ? <ShipIcon size={20} /> : ''}</button>
               );
             })}
           </div>
@@ -204,8 +204,8 @@ export function BattleshipGame() {
               const hasShip = myShips.includes(i), hitByOpp = oppShots.includes(i);
               const bg = hasShip && hitByOpp ? 'var(--primary)' : hasShip ? 'var(--secondary)' : hitByOpp ? 'var(--surface-subtle)' : 'var(--surface)';
               return (
-                <div key={i} className="g-cell-btn" style={{ aspectRatio: '1', height: 'auto', background: bg, color: hasShip ? '#fff' : 'inherit', cursor: 'default' }}>
-                  {hasShip && hitByOpp ? 'X' : hasShip ? 'K' : hitByOpp ? '•' : ''}
+                <div key={i} className="g-cell-btn" style={{ aspectRatio: '1', height: 'auto', background: bg, color: hasShip && hitByOpp ? '#fff' : hasShip ? '#141013' : 'inherit', cursor: 'default' }}>
+                  {hasShip && hitByOpp ? 'X' : hasShip ? <ShipIcon size={20} /> : hitByOpp ? '•' : ''}
                 </div>
               );
             })}

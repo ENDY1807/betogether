@@ -197,3 +197,15 @@ export function RpsIcon({ type, size = 22 }) {
     </svg>
   );
 }
+
+
+// Battleship SVG Icon
+export function ShipIcon({ size = 20, color = 'currentColor' }) {
+  return (
+    <svg width={size} height={size} viewBox="0 0 24 24" fill="none" stroke={color} strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+      <path d="M2 17l2.5 3h15L22 17H2z" fill={color} fillOpacity="0.3" />
+      <path d="M5 17V11h10l3 6" />
+      <path d="M9 11V7h4v4" />
+    </svg>
+  );
+}
