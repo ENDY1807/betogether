@@ -1,6 +1,43 @@
 import React, { useState } from 'react';
 import { useGameBridge, GameHeader } from './gameHelpers';
 import { playSound } from '../utils/soundEffects';
+import { WHO_AM_I_BANK, TABOO_BANK, ANAGRAM_BANK, WORDLE_BANK, TRIVIA_BANK } from '../data/wordCategories';
+
+export function TopicConfigScreen({ title, subtitle, options, onSelect, waitingText }) {
+  return (
+    <div className="g-center">
+      <div className="parlor-card anim-pop" style={{ maxWidth: 480, width: '100%', textAlign: 'center' }}>
+        <h3 className="sub-heading" style={{ marginBottom: 6 }}>{title}</h3>
+        <p className="muted-note" style={{ margin: '0 0 16px' }}>{subtitle}</p>
+        {onSelect ? (
+          <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(130px, 1fr))', gap: 10 }}>
+            {options.map((opt) => (
+              <button
+                key={opt.id}
+                type="button"
+                className="btn btn-outline"
+                style={{ minHeight: 48 }}
+                onClick={() => {
+                  playSound('click');
+                  onSelect(opt.id);
+                }}
+              >
+                {opt.label}
+              </button>
+            ))}
+          </div>
+        ) : (
+          <p className="muted-note">{waitingText || 'Menunggu Host memilih kategori...'}</p>
+        )}
+      </div>
+    </div>
+  );
+}
+
+function pickFromBank(bank, cat) {
+  const pool = cat === 'semua' ? Object.values(bank).flat() : (bank[cat] || Object.values(bank).flat());
+  return pool[Math.floor(Math.random() * pool.length)];
+}
 
 // 31. HANGMAN
 export const initHangman = () => ({ setter: 'host', word: '', hint: '', guessed: [], lives: 6, winner: null });
@@ -68,11 +105,29 @@ export function HangmanGame() {
 }
 
 // 32. WORDLE 5 HURUF
-const WORDLE_LIST = ['CINTA', 'KASIH', 'RINDU', 'SENJA', 'HUJAN', 'LAMPU', 'PINTU', 'BUNGA', 'MANIS', 'MIMPI', 'TEMAN', 'DUNIA'];
-export const initWordleDuel = () => ({ target: WORDLE_LIST[Math.floor(Math.random() * WORDLE_LIST.length)], guesses: [], turn: 'host', winner: null });
+const WORDLE_CATS = [
+  { id: 'umum', label: 'Umum & Romantis' },
+  { id: 'buah', label: 'Buah' },
+  { id: 'hewan', label: 'Hewan' },
+  { id: 'makanan', label: 'Makanan' }
+];
+export const initWordleDuel = () => ({ phase: 'config', category: null, target: 'CINTA', guesses: [], turn: 'host', winner: null });
 export function WordleDuelGame() {
-  const { gs, isMyTurn, getPlayerName, commit, awardPoint } = useGameBridge(initWordleDuel);
+  const { gs, isMyTurn, isHost, isLocal, getPlayerName, commit, awardPoint } = useGameBridge(initWordleDuel);
   const [val, setVal] = useState('');
+  if (gs.phase === 'config') {
+    return (
+      <TopicConfigScreen
+        title="Pilih Tema Kata Wordle (5 Huruf)"
+        subtitle="Tentukan kategori kata rahasia yang akan ditebak bersama."
+        options={WORDLE_CATS}
+        onSelect={(isHost || isLocal) ? (cat) => {
+          const target = pickFromBank(WORDLE_BANK, cat);
+          commit({ ...gs, phase: 'play', category: cat, target });
+        } : null}
+      />
+    );
+  }
   const keyStatus = {};
   gs.guesses.forEach((g) => {
     for (let i = 0; i < 5; i++) {
@@ -178,12 +233,33 @@ const TABOO_CARDS = [
   { word: 'PANTAI', banned: ['LAUT', 'PASIR', 'OMBAK', 'LIBURAN'] },
   { word: 'HUJAN', banned: ['AIR', 'PAYUNG', 'BASAH', 'LANGIT'] }
 ];
-export const initTaboo = () => ({ giver: 'host', card: TABOO_CARDS[Math.floor(Math.random() * TABOO_CARDS.length)], clues: [], winner: null });
+// 34. TABOO
+const TABOO_CATS = [
+  { id: 'buah', label: 'Buah' },
+  { id: 'hewan', label: 'Hewan' },
+  { id: 'tumbuhan', label: 'Tumbuhan' },
+  { id: 'makanan', label: 'Makanan' },
+  { id: 'tokoh', label: 'Tokoh Nasional' },
+  { id: 'semua', label: 'Semua Kategori' }
+];
+export const initTaboo = () => ({ phase: 'config', category: null, giver: 'host', card: TABOO_BANK.buah[0], clues: [], winner: null });
 export function TabooGame() {
-  const { gs, activeRole, isLocal, getPlayerName, commit, awardPoint } = useGameBridge(initTaboo);
+  const { gs, activeRole, isLocal, isHost, getPlayerName, commit, awardPoint } = useGameBridge(initTaboo);
   const [clue, setClue] = useState('');
   const [guess, setGuess] = useState('');
   const [err, setErr] = useState('');
+  if (gs.phase === 'config') {
+    return (
+      <TopicConfigScreen
+        title="Pilih Kategori Taboo"
+        subtitle="Tentukan tema kata rahasia dan daftar kata terlarangnya."
+        options={TABOO_CATS}
+        onSelect={(isHost || isLocal) ? (cat) => {
+          commit({ ...gs, phase: 'play', category: cat, card: pickFromBank(TABOO_BANK, cat) });
+        } : null}
+      />
+    );
+  }
   const amGiver = isLocal || activeRole === gs.giver;
   const guesser = gs.giver === 'host' ? 'guest' : 'host';
   return (
@@ -282,14 +358,32 @@ export function TwentyQuestionsGame() {
 }
 
 // 36. ANAGRAM DUEL
-const ANAGRAMS = ['ROMANTIS', 'BAHAGIA', 'PELANGI', 'SEMESTA', 'KENANGAN', 'MATAHARI', 'COKELAT', 'BINTANG'];
-export const initAnagram = () => {
-  const word = ANAGRAMS[Math.floor(Math.random() * ANAGRAMS.length)];
-  return { word, scrambled: word.split('').sort(() => Math.random() - 0.5).join(' '), winner: null };
-};
+const ANAGRAM_CATS = [
+  { id: 'buah', label: 'Buah' },
+  { id: 'hewan', label: 'Hewan' },
+  { id: 'tumbuhan', label: 'Tumbuhan' },
+  { id: 'makanan', label: 'Makanan' },
+  { id: 'tokoh', label: 'Tokoh Nasional' },
+  { id: 'romantis', label: 'Romantis' }
+];
+export const initAnagram = () => ({ phase: 'config', category: null, word: 'ROMANTIS', scrambled: 'S I T N A M O R', winner: null });
 export function AnagramGame() {
-  const { gs, activeRole, getPlayerName, commit, awardPoint } = useGameBridge(initAnagram);
+  const { gs, activeRole, isHost, isLocal, getPlayerName, commit, awardPoint } = useGameBridge(initAnagram);
   const [val, setVal] = useState('');
+  if (gs.phase === 'config') {
+    return (
+      <TopicConfigScreen
+        title="Pilih Kategori Anagram"
+        subtitle="Pilih tema kata yang hurufnya akan diacak."
+        options={ANAGRAM_CATS}
+        onSelect={(isHost || isLocal) ? (cat) => {
+          const word = pickFromBank(ANAGRAM_BANK, cat);
+          const scrambled = word.split('').sort(() => Math.random() - 0.5).join(' ');
+          commit({ ...gs, phase: 'play', category: cat, word, scrambled });
+        } : null}
+      />
+    );
+  }
   return (
     <>
       <div className="g-header-bar"><span className={`g-status-pill ${gs.winner ? 'winner' : 'my-turn'}`}>{gs.winner ? `Tercepat: ${getPlayerName(gs.winner)} (${gs.word})` : 'Susun Huruf Acak Tercepat!'}</span></div>
@@ -310,25 +404,39 @@ export function AnagramGame() {
 }
 
 // 37. TRIVIA PENGETAHUAN
-const TRIVIA_Q = [
-  { q: 'Planet terdekat dari Matahari adalah...', opts: ['Venus', 'Merkurius', 'Mars', 'Bumi'], a: 1 },
-  { q: 'Unsur kimia dengan simbol Au adalah...', opts: ['Perak', 'Aluminium', 'Emas', 'Argon'], a: 2 },
-  { q: 'Ibukota negara Jepang adalah...', opts: ['Kyoto', 'Osaka', 'Tokyo', 'Nagoya'], a: 2 },
-  { q: 'Hewan mamalia tercepat di darat adalah...', opts: ['Singa', 'Cheetah', 'Kuda', 'Rusa'], a: 1 },
-  { q: 'Warna primer cahaya (RGB) terdiri dari Merah, Hijau, dan...', opts: ['Kuning', 'Biru', 'Ungu', 'Oranye'], a: 1 }
+const TRIVIA_CATS = [
+  { id: 'umum', label: 'Pengetahuan Umum' },
+  { id: 'tokoh', label: 'Tokoh Nasional' },
+  { id: 'alam', label: 'Alam & Hewan' },
+  { id: 'kuliner', label: 'Kuliner Nusantara' },
+  { id: 'semua', label: 'Semua Topik' }
 ];
-export const initTriviaGeneral = () => ({ idx: 0, picks: { host: null, guest: null }, localScores: { host: 0, guest: 0 }, turn: 'host' });
+export const initTriviaGeneral = () => ({ phase: 'config', category: 'semua', questions: [], idx: 0, picks: { host: null, guest: null }, localScores: { host: 0, guest: 0 }, turn: 'host' });
 export function TriviaGeneralGame() {
-  const { gs, activeRole, isLocal, getPlayerName, commit, awardPoint } = useGameBridge(initTriviaGeneral);
-  if (gs.idx >= TRIVIA_Q.length) {
-    const w = gs.localScores.host > gs.localScores.guest ? 'host' : gs.localScores.guest > gs.localScores.host ? 'guest' : 'draw';
-    return <div className="g-center"><h2>Trivia Selesai!</h2><p>{getPlayerName('host')}: {gs.localScores.host} | {getPlayerName('guest')}: {gs.localScores.guest}</p><span className="g-status-pill winner">{w === 'draw' ? 'Seri!' : `Pemenang: ${getPlayerName(w)}`}</span></div>;
+  const { gs, activeRole, isLocal, isHost, getPlayerName, commit, awardPoint } = useGameBridge(initTriviaGeneral);
+  if (gs.phase === 'config') {
+    return (
+      <TopicConfigScreen
+        title="Pilih Topik Kuis Trivia"
+        subtitle="Tentukan tema pertanyaan sebelum kuis dimulai."
+        options={TRIVIA_CATS}
+        onSelect={(isHost || isLocal) ? (cat) => {
+          const pool = cat === 'semua' ? Object.values(TRIVIA_BANK).flat() : (TRIVIA_BANK[cat] || TRIVIA_BANK.umum);
+          commit({ ...gs, phase: 'play', category: cat, questions: pool, idx: 0 });
+        } : null}
+      />
+    );
   }
-  const q = TRIVIA_Q[gs.idx];
+  const questions = gs.questions?.length ? gs.questions : TRIVIA_BANK.umum;
+  if (gs.idx >= questions.length) {
+    const w = gs.localScores.host > gs.localScores.guest ? 'host' : gs.localScores.guest > gs.localScores.host ? 'guest' : 'draw';
+    return <div className="g-center"><h2>Trivia Selesai!</h2><p>{getPlayerName('host')}: {gs.localScores.host} | {getPlayerName('guest')}: {gs.localScores.guest}</p><span className="g-status-pill winner anim-win">{w === 'draw' ? 'Seri!' : `Pemenang: ${getPlayerName(w)}`}</span></div>;
+  }
+  const q = questions[gs.idx];
   const both = gs.picks.host !== null && gs.picks.guest !== null;
   return (
     <>
-      <div className="g-header-bar"><span className="g-status-pill my-turn">Soal {gs.idx + 1}/{TRIVIA_Q.length}</span><span>Skor: {gs.localScores.host} - {gs.localScores.guest}</span></div>
+      <div className="g-header-bar"><span className="g-status-pill my-turn">Soal {gs.idx + 1}/{questions.length}</span><span>Skor: {gs.localScores.host} - {gs.localScores.guest}</span></div>
       <div className="g-center">
         <h3 style={{ textAlign: 'center' }}>{q.q}</h3>
         <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 10, width: '100%', maxWidth: 480 }}>
@@ -423,19 +531,42 @@ export function ScattergoriesGame() {
 }
 
 // 40. TEBAK SIAPA AKU?
-export const initWhoAmI = () => {
-  const chars = ['Doraemon', 'Albert Einstein', 'Spider-Man', 'Sherlock Holmes', 'Cleopatra', 'Harry Potter'];
-  const h = chars[Math.floor(Math.random() * chars.length)];
-  const g = chars[(chars.indexOf(h) + 1) % chars.length];
-  return { assigned: { host: h, guest: g }, winner: null };
-};
+const WHOAMI_CATS = [
+  { id: 'buah', label: 'Buah' },
+  { id: 'hewan', label: 'Hewan' },
+  { id: 'tumbuhan', label: 'Tumbuhan' },
+  { id: 'makanan', label: 'Makanan' },
+  { id: 'tokoh', label: 'Tokoh Nasional' },
+  { id: 'semua', label: 'Semua Kategori' }
+];
+export const initWhoAmI = () => ({ phase: 'config', category: null, assigned: { host: '', guest: '' }, winner: null });
 export function WhoAmIGame() {
-  const { gs, activeRole, getPlayerName, commit, awardPoint } = useGameBridge(initWhoAmI);
+  const { gs, activeRole, isHost, isLocal, getPlayerName, commit, awardPoint } = useGameBridge(initWhoAmI);
   const [val, setVal] = useState('');
   const oppR = activeRole === 'host' ? 'guest' : 'host';
+  if (gs.phase === 'config') {
+    return (
+      <TopicConfigScreen
+        title="Konfigurasi Tebak Siapa Aku"
+        subtitle="Pilih kategori tema yang akan ditebak oleh Host dan Partner."
+        options={WHOAMI_CATS}
+        onSelect={(isHost || isLocal) ? (cat) => {
+          const pool = cat === 'semua' ? Object.values(WHO_AM_I_BANK).flat() : (WHO_AM_I_BANK[cat] || WHO_AM_I_BANK.tokoh);
+          const idxH = Math.floor(Math.random() * pool.length);
+          let idxG = Math.floor(Math.random() * pool.length);
+          if (pool.length > 1 && idxG === idxH) idxG = (idxH + 1) % pool.length;
+          const catLabel = WHOAMI_CATS.find((c) => c.id === cat)?.label || cat;
+          commit({ ...gs, phase: 'play', category: catLabel, assigned: { host: pool[idxH], guest: pool[idxG] } });
+        } : null}
+      />
+    );
+  }
   return (
     <>
-      <div className="g-header-bar"><span className={`g-status-pill ${gs.winner ? 'winner' : 'my-turn'}`}>{gs.winner ? `Pemenang: ${getPlayerName(gs.winner)}` : 'Tanya Ya/Tidak di Obrolan untuk Tebak Karaktermu'}</span></div>
+      <div className="g-header-bar">
+        <span className={`g-status-pill ${gs.winner ? 'winner anim-win' : 'my-turn'}`}>{gs.winner ? `Pemenang: ${getPlayerName(gs.winner)}` : 'Tanya Ya/Tidak di Obrolan untuk Tebak Karaktermu'}</span>
+        {gs.category && <span className="room-pill">Kategori: {gs.category}</span>}
+      </div>
       <div className="g-center">
         <div className="parlor-card" style={{ maxWidth: 420, width: '100%', textAlign: 'center' }}>
           <p className="muted-note">Karakter milik {getPlayerName(oppR)} adalah:</p>

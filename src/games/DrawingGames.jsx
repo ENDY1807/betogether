@@ -1,6 +1,21 @@
 import React, { useState, useRef, useEffect } from 'react';
 import { useGameBridge, GameHeader } from './gameHelpers';
 import { playSound } from '../utils/soundEffects';
+import { DRAW_BANK } from '../data/wordCategories';
+import { TopicConfigScreen } from './WordGames';
+
+const DRAW_CATS = [
+  { id: 'buah', label: 'Buah' },
+  { id: 'hewan', label: 'Hewan' },
+  { id: 'tumbuhan', label: 'Tumbuhan' },
+  { id: 'makanan', label: 'Makanan' },
+  { id: 'benda', label: 'Benda' },
+  { id: 'semua', label: 'Semua Kategori' }
+];
+const pickDrawWord = (cat) => {
+  const pool = cat === 'semua' ? Object.values(DRAW_BANK).flat() : (DRAW_BANK[cat] || Object.values(DRAW_BANK).flat());
+  return pool[Math.floor(Math.random() * pool.length)];
+};
 
 const PALETTE = ['#1E1916', '#B83B4B', '#2E6B4E', '#2463EB', '#D9822B', '#7C3AED', '#FFFFFF'];
 const DRAW_WORDS = ['Kucing Tidur', 'Rumah Pohon', 'Kopi Susu', 'Sepeda Ontel', 'Pelangi', 'Kue Ulang Tahun', 'Payung Hujan', 'Kapal Layar', 'Gitar Akustik', 'Gunung Berapi'];
@@ -129,11 +144,23 @@ function LiveCanvas({ width = 480, height = 300, canDraw, imgData, onSave, singl
 }
 
 // 21. PICTIONARY
-export const initPictionary = () => ({ drawer: 'host', word: DRAW_WORDS[Math.floor(Math.random() * DRAW_WORDS.length)], guesses: [], imgData: null, winner: null });
+export const initPictionary = () => ({ phase: 'config', category: null, drawer: 'host', word: 'Kucing Tidur', guesses: [], imgData: null, winner: null });
 export function PictionaryGame() {
-  const { gs, activeRole, isLocal, getPlayerName, commit, awardPoint } = useGameBridge(initPictionary);
+  const { gs, activeRole, isLocal, isHost, getPlayerName, commit, awardPoint } = useGameBridge(initPictionary);
   const [guess, setGuess] = useState('');
   const amDrawer = isLocal || activeRole === gs.drawer;
+  if (gs.phase === 'config') {
+    return (
+      <TopicConfigScreen
+        title="Pilih Kategori Gambar Pictionary"
+        subtitle="Tentukan tema kata yang akan digambar dan ditebak."
+        options={DRAW_CATS}
+        onSelect={(isHost || isLocal) ? (cat) => {
+          commit({ ...gs, phase: 'play', category: cat, word: pickDrawWord(cat) });
+        } : null}
+      />
+    );
+  }
   return (
     <>
       <div className="g-header-bar">
@@ -228,9 +255,9 @@ export function ExquisiteCorpseGame() {
 }
 
 // 24. SKETSA KILAT 10 DETIK
-export const initSpeedSketch = () => ({ drawer: 'host', word: DRAW_WORDS[Math.floor(Math.random() * DRAW_WORDS.length)], locked: false, imgData: null, winner: null });
+export const initSpeedSketch = () => ({ phase: 'config', category: null, drawer: 'host', word: 'Semangka', locked: false, imgData: null, winner: null });
 export function SpeedSketchGame() {
-  const { gs, activeRole, isLocal, getPlayerName, commit, awardPoint } = useGameBridge(initSpeedSketch);
+  const { gs, activeRole, isLocal, isHost, getPlayerName, commit, awardPoint } = useGameBridge(initSpeedSketch);
   const [sec, setSec] = useState(10);
   const [started, setStarted] = useState(false);
   const [guess, setGuess] = useState('');
@@ -250,6 +277,19 @@ export function SpeedSketchGame() {
       commit({ ...gs, locked: true, imgData: cvRef.current?.toDataURL('image/png') || null });
     }
   }, [started, sec, gs.locked]);
+
+  if (gs.phase === 'config') {
+    return (
+      <TopicConfigScreen
+        title="Pilih Kategori Sketsa Kilat"
+        subtitle="Tentukan tema objek yang harus digambar dalam 10 detik."
+        options={DRAW_CATS}
+        onSelect={(isHost || isLocal) ? (cat) => {
+          commit({ ...gs, phase: 'play', category: cat, word: pickDrawWord(cat) });
+        } : null}
+      />
+    );
+  }
 
   return (
     <>
